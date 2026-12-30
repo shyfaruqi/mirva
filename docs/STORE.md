@@ -11,4 +11,10 @@ The Windows build produces an unsigned x64 MSIX alongside the existing installer
 
 For a local build with the Windows SDK and Rust installed, run npm ci, npm run desktop:build and then ./packaging/windows.ps1 with the environment variables above. Use -TestIdentity only for a local packaging check.
 
+## Release smoke test
+
+After building, run `node tests/windows.cjs` on Windows. It launches the release executable with a disposable WebView2 profile and checks layout, fonts, and navigation. The regular browser tests do not exercise Tauri’s packaged content security policy.
+
+Keep `style-src` excluded from Tauri’s automatic nonce and hash injection. Otherwise WebView2 ignores the inline style permission and blocks the stylesheets React Native Web and Expo Font create at runtime. Script protections stay enabled.
+
 [Microsoft packaging instructions](https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-manual-conversion)

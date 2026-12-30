@@ -123,6 +123,9 @@ jobs:
       - run: npm ci
       - name: Build the web app and wrap it for Windows
         run: npx tauri build
+      - name: Check layout and navigation in the release WebView2 app
+        run: node tests/windows.cjs
+        timeout-minutes: 2
       - name: Validate and package Windows Store MSIX
         shell: pwsh
         env:
