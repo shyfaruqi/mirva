@@ -1,5 +1,7 @@
 const { chromium, expect } = require("@playwright/test");
 const { spawn } = require("node:child_process");
+const net = require("node:net");
+const { once } = require("node:events");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -7,27 +9,36 @@ const path = require("node:path");
 async function smoke() {
   const exe = path.resolve("src-tauri/target/release/mirva.exe");
   fs.accessSync(exe);
+  // Ask Windows for a free loopback port. Some WebView2 versions don't
+  // write DevToolsActivePort when passed --remote-debugging-port=0.
+  const server = net.createServer();
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const port = server.address().port;
+  server.close();
+  await once(server, "close");
+  const endpoint = "http://127.0.0.1:" + port;
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "mirva-test-"));
   const app = spawn(exe, [], {
     env: {
       ...process.env,
       WEBVIEW2_USER_DATA_FOLDER: profile,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=0",
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=" + port,
     },
   });
   let browser;
   try {
-    // Only attach to the WebView that wrote its endpoint in this test's profile.
-    const port = () => {
+    await expect.poll(async () => {
       if (app.exitCode !== null) throw new Error("Mirva exited during startup: " + app.exitCode);
-      for (const dir of ["EBWebView", ""]) {
-        const file = path.join(profile, dir, "DevToolsActivePort");
-        if (fs.existsSync(file)) return parseInt(fs.readFileSync(file, "utf8"), 10);
+      try {
+        const response = await fetch(endpoint + "/json/list", { signal: AbortSignal.timeout(1500) });
+        const pages = await response.json();
+        return pages.some(p => p.type === "page" && /^https?:\/\/tauri\.localhost\//.test(p.url));
+      } catch {
+        return false;
       }
-      return 0;
-    };
-    await expect.poll(port, { timeout: 45000 }).toBeGreaterThan(0);
-    browser = await chromium.connectOverCDP("http://127.0.0.1:" + port(), {
+    }, { timeout: 45000, message: "Waiting for the local Mirva release WebView" }).toBe(true);
+    browser = await chromium.connectOverCDP(endpoint, {
       timeout: 15000,
     });
     const context = browser.contexts()[0];
@@ -66,6 +77,9 @@ async function smoke() {
     await page.getByText("Paste bills", { exact: true }).click();
     await page.getByLabel("Bill list").fill("Sample utility $55 due on the 8th");
     await expect(page.getByText("Import 1 bill", { exact: true })).toBeVisible();
+  } catch (error) {
+    console.error("WebView profile folders:", fs.readdirSync(profile));
+    throw error;
   } finally {
     await browser?.close();
     if (app.exitCode === null && app.signalCode === null) {

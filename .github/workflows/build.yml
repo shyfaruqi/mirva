@@ -123,22 +123,6 @@ jobs:
       - run: npm ci
       - name: Build the web app and wrap it for Windows
         run: npx tauri build
-      - name: Ensure the Windows test runner has WebView2
-        shell: pwsh
-        run: |
-          $client = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
-          $keys = "HKLM:\SOFTWARE\WOW6432Node\$client", "HKCU:\Software\$client"
-          $runtime = Get-ItemPropertyValue -Path $keys -Name pv -ErrorAction SilentlyContinue | Where-Object { $_ -and $_ -ne '0.0.0.0' }
-          if ($runtime) {
-            Write-Host "WebView2 runtime $runtime"
-          } else {
-            $setup = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
-            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $setup
-            $signature = Get-AuthenticodeSignature $setup
-            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=Microsoft Corporation,') { throw 'Unexpected WebView2 installer signature' }
-            $install = Start-Process -FilePath $setup -ArgumentList '/silent','/install' -Wait -PassThru -WindowStyle Hidden
-            if ($install.ExitCode) { throw "WebView2 installation failed ($($install.ExitCode))" }
-          }
       - name: Check layout and navigation in the release WebView2 app
         run: node tests/windows.cjs
         timeout-minutes: 2
