@@ -1,7 +1,7 @@
 // Pure changes to the data. The app's store calls these; tests can too.
 import { withActual, categoryOf } from './budget';
 import { chargesFor, linkedCard, outstandingCards } from './cards';
-import { paymentKey, scheduledEvents } from './forecast';
+import { paymentKey, scheduledEvents, type RawEvent } from './forecast';
 import { total } from './money';
 import { toISO, addDays, type ISODate } from './dates';
 import { savingsTotal } from './advice';
@@ -24,6 +24,22 @@ export function setBalance(data: MirvaData, amount: number, todayISO: ISODate, c
   for (const p of d.payments) if (clearedPending.includes(p.id)) p.cleared = true;
 
   return d;
+}
+
+/** Change just the outstanding amount for this occurrence. No bank or debt movement. */
+export function setDateAmount(data: MirvaData, event: RawEvent, amount: number): MirvaData {
+  if (event.type === 'spending' || !Number.isFinite(amount) || amount <= 0 || amount >= 1e10) return data;
+  const key = event.key;
+  const prior = total(
+    data.payments.filter((p) => paymentKey(p.targetType, p.targetId, p.dueDate) === key).map((p) => p.amount),
+  );
+  const budget = data.dateAmounts?.[key]?.budget ?? total([Math.abs(event.amount), prior]);
+  const gross = total([prior, amount]);
+  const dateAmounts = { ...data.dateAmounts, [key]: { amount: gross, budget } };
+  const obligations = data.obligations?.map((e) =>
+    e.key === key ? { ...e, amount: Math.sign(e.amount) * gross, estimate: false } : e,
+  );
+  return { ...data, dateAmounts, obligations };
 }
 
 export function markPaid(
@@ -54,8 +70,9 @@ export function markPaid(
   const incoming = p.targetType === 'income' || (event?.amount ?? 0) > 0;
   const prior = total(d.payments.filter((x) => paymentKey(x.targetType, x.targetId, x.dueDate) === key).map((x) => x.amount));
   const cumulative = total([prior, p.amount]);
-  const budget = Math.abs(event?.amount ?? 0);
-  const complete = p.settled || incoming || cumulative >= budget;
+  const dueAmount = Math.abs(event?.amount ?? 0);
+  const budget = data.dateAmounts?.[key]?.budget ?? dueAmount;
+  const complete = p.settled || incoming || cumulative >= dueAmount;
   if (event && complete && p.settled) event.amount = (incoming ? 1 : -1) * cumulative;
   const pay: Payment = {
     label: p.label,

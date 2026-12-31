@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native';
 import { upcomingChecks, uncheck, type ChecklistRow } from '../core/paychecks';
 import { Icon } from './icons';
 import { ActualField } from './MonthlyBudget';
-import { markPaid } from '../core/actions';
+import { markPaid, setDateAmount } from '../core/actions';
 import { buildForecast, type ForecastEvent } from '../core/forecast';
 import { validMoney } from '../core/money';
 import { useStore } from '../state/store';
@@ -90,20 +90,21 @@ export function PaymentEntry({
   };
   const pay = useCheckOff();
   const amount = parseMoney(value ?? '');
-  const income = e.amount > 0;
-  const adjustable = income || e.type === 'bill' || e.type === 'loan' || e.type === 'oneTime';
+  const { data, update } = useStore();
+  const budget = data.dateAmounts?.[e.key]?.budget ?? initial;
+  const editingDate = !!close;
   const invalid = !validMoney(value ?? '') || amount <= 0;
   if (value === undefined) return <Pill title="Enter amount paid" onPress={() => setValue(String(initial))} />;
   return (
     <View style={{ gap: 8 }}>
       <Field
-        label={income ? 'Amount received' : 'Amount paid'}
+        label={editingDate ? 'Actual amount' : 'Amount paid'}
         value={value}
         onChangeText={setValue}
         keyboard="decimal-pad"
         hint={
-          adjustable
-            ? 'Planned ' + money(initial) + ' · Saves this date as checked.'
+          editingDate
+            ? 'Planned ' + money(budget) + ' · Only this date changes. Check it off separately.'
             : 'Up to ' + money(limit) + ' · Any remainder stays due.'
         }
       />
@@ -111,9 +112,15 @@ export function PaymentEntry({
         <Btn
           title="Save"
           style={{ flex: 1 }}
-          disabled={invalid || (!adjustable && amount > limit)}
+          disabled={invalid || (e.type === 'card' && amount > limit)}
           onPress={() => {
-            pay(e, amount, adjustable);
+            if (editingDate)
+              update((d, t) => {
+                const current =
+                  buildForecast(d, t).events.find((x) => x.key === e.key) ?? upcomingChecks(d, t).find((x) => x.key === e.key);
+                return current?.amount === e.amount ? setDateAmount(d, current, amount) : d;
+              });
+            else pay(e, amount);
             cancel();
           }}
         />
@@ -179,7 +186,7 @@ export function BillDue({ event: e, when }: { event: ChecklistRow; when: string 
           </Pressable>
         }
       />
-      {editing && <ActualEntry event={e} close={() => setEditing(false)} />}
+      {editing && !e.included && <ActualEntry event={e} close={() => setEditing(false)} />}
     </View>
   );
 }

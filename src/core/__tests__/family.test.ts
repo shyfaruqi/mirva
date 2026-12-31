@@ -3,7 +3,7 @@ import { it, expect } from 'vitest';
 import { emptyData, type CreditCard } from '../types';
 import { cardBudget, projectCard, linkedCard } from '../cards';
 import { buildForecast } from '../forecast';
-import { markPaid, rollForward, setBalance, upsert } from '../actions';
+import { markPaid, setDateAmount, rollForward, setBalance, upsert } from '../actions';
 import { upcomingChecks, balanceChecklist, uncheck } from '../paychecks';
 import { schema } from '../schema';
 const day = '2027-12-31';
@@ -322,4 +322,59 @@ it('keeps same-day rows in place through check and uncheck, including overdue bi
     plan = uncheck(plan, e);
     expect(order()).toEqual(before);
   }
+});
+it('reserves the known amount for one date without paying or replacing the recurring estimate', () => {
+  const d = setup();
+  d.settings.horizonDays = 65;
+  d.bills = [
+    {
+      id: 'power',
+      name: 'Electric',
+      amount: 150,
+      estimate: true,
+      autopay: false,
+      weekend: 'none',
+      cadence: { kind: 'monthly', day: 8 },
+    },
+  ];
+  const first = buildForecast(d, day).events[0];
+  const updated = schema.parse(setDateAmount(d, first, 112));
+  expect(updated.payments).toHaveLength(0);
+  expect(updated.actuals).toBeUndefined();
+  expect(updated.balance).toEqual(d.balance);
+  const f = buildForecast(updated, day);
+  expect(f.events.map((e) => [e.amount, e.estimate])).toEqual([
+    [-112, false],
+    [-150, true],
+  ]);
+  expect(f.safeToUse).toBe(238);
+  const late = rollForward(updated, '2028-01-09');
+  const revised = setDateAmount(late, buildForecast(late, '2028-01-09').events[0], 118);
+  expect(buildForecast(revised, '2028-01-09').events[0]).toMatchObject({ amount: -118, overdue: true });
+  const paid = markPaid(revised, {
+    targetType: 'bill',
+    targetId: 'power',
+    amount: 118,
+    cleared: true,
+    paidOn: '2028-01-09',
+    dueDate: first.due,
+    label: 'Electric',
+  });
+  expect(paid.actuals?.[0]).toMatchObject({ budget: 150, amount: 118 });
+  const row = balanceChecklist(paid, buildForecast(paid, '2028-01-09'))[0];
+  expect(row.included).toBe(true);
+  expect(buildForecast(uncheck(paid, row), '2028-01-09').events[0].amount).toBe(-118);
+});
+it('edits incoming pay and a card installment without changing debt or recording a payment', () => {
+  const d = setup();
+  d.cards = [card];
+  d.incomes = [{ name: 'Pay', id: 'pay', amount: 500, weekend: 'none', cadence: { kind: 'monthly', day: 1 }, changes: [] }];
+  d.settings.countPaychecks = 'arrived';
+  const revised = setDateAmount(d, buildForecast(d, day).events[0], 75);
+  const result = setDateAmount(revised, upcomingChecks(revised, day)[0], 650);
+  expect(upcomingChecks(result, day)[0].amount).toBe(650);
+  expect(result.cards[0].fullBalance).toBe(1000);
+  expect(result.payments).toHaveLength(0);
+  expect(buildForecast(result, day).events.map((e) => e.amount)).toEqual([-75]);
+  expect(projectCard(result, card, day, '2028-01-12').payments[0].amount).toBe(75);
 });

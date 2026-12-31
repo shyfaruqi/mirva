@@ -107,6 +107,7 @@ export const schema: z.ZodType<MirvaData> = z.object({
       priorDebt: z.object({ balance: positive, other: positive }).optional(),
     }),
   ),
+  dateAmounts: z.record(id, z.object({ amount: positive.positive(), budget: positive })).optional(),
   obligations: z
     .array(
       z.object({

@@ -223,7 +223,10 @@ export function scheduledEvents(data: MirvaData, from: ISODate, to: ISODate): Ra
       });
     }
   }
-  return ev;
+  return ev.map((e) => {
+    const edit = data.dateAmounts?.[e.key];
+    return edit ? { ...e, amount: Math.sign(e.amount) * edit.amount, estimate: false } : e;
+  });
 }
 
 export function buildForecast(data: MirvaData, todayISO: ISODate): Forecast {

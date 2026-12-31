@@ -166,6 +166,8 @@ export interface MirvaData {
   actuals?: import('./budget').Actual[];
   accountName?: string;
   owner?: string;
+  /** Confirmed amounts for individual dates, independent of whether they have been paid. */
+  dateAmounts?: Record<string, { amount: number; budget: number }>;
   obligations?: import('./forecast').RawEvent[];
   trackedFrom?: ISODate;
   balance: { amount: number; asOf: string };

@@ -54,7 +54,7 @@ export function uncheck(data: MirvaData, e: ChecklistRow) {
     payments: data.payments.filter((p) => !match(p)),
     actuals: data.actuals?.filter((a) => a.key !== e.key),
   };
-  const budget = data.actuals?.find((a) => a.key === e.key)?.budget ?? Math.abs(e.amount);
+  const budget = data.dateAmounts?.[e.key]?.amount ?? data.actuals?.find((a) => a.key === e.key)?.budget ?? Math.abs(e.amount);
   d.obligations = data.obligations?.map((x) => (x.key === e.key ? { ...x, amount: Math.sign(e.amount) * budget } : x));
   if (e.type === 'loan' || e.type === 'card') {
     const last = data.payments.filter((p) => p.targetId === e.refId && p.targetType === e.type).at(-1);

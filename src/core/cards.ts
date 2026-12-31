@@ -82,7 +82,8 @@ export function projectCard(data: MirvaData, card: CreditCard, from: string, to:
     const amount = card.active
       ? frozen
         ? Math.abs(frozen.amount)
-        : plannedCardPayment({ ...card, fullBalance: balance, statementBalance: statement })
+        : (data.dateAmounts?.[key]?.amount ??
+          plannedCardPayment({ ...card, fullBalance: balance, statementBalance: statement }))
       : 0;
     const remaining = Math.min(balance, Math.max(0, total([amount, -paid])));
     const cost = (Math.max(0, total([statement, -remaining])) * activeApr(card, due)) / 1200;
