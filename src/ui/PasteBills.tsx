@@ -29,10 +29,7 @@ export function PasteBills({ selector, text, onChange }: { selector: ReactNode; 
       }
     >
       {selector}
-      <T>
-        Paste a name, amount and due day on each line. From Excel, copy the Bill Plan table starting with the Bill, Day and Cash
-        headers. Include any card columns too.
-      </T>
+      <T>One bill per line. Include column headings when copying from Excel.</T>
       <TextInput
         multiline
         accessibilityLabel="Bill list"
@@ -41,9 +38,7 @@ export function PasteBills({ selector, text, onChange }: { selector: ReactNode; 
         autoCapitalize="none"
         autoCorrect={false}
         textAlignVertical="top"
-        placeholder={
-          'Rent $1,450 due on the 1st\nInternet, 79.99, 15, autopay\nCar loan $300 20th balance $6000 20 payments left'
-        }
+        placeholder={'Rent $1,450 due on the 1st\nInternet, 79.99, 15\nCar loan $300 20th balance $6000 20 payments left'}
         placeholderTextColor={C.muted}
         style={{
           height: 162,
@@ -59,10 +54,7 @@ export function PasteBills({ selector, text, onChange }: { selector: ReactNode; 
         }}
       />
       <T size={13} muted>
-        Defaults to monthly. Add “autopay” or “estimate”. For once, weekly, biweekly, quarterly or yearly, include YYYY-MM-DD.
-      </T>
-      <T size={13} muted>
-        For a loan, include the balance and payments left. Add an APR like 5% if needed. Loans count as automatic monthly bills.
+        Monthly by default. Add “estimate” for variable bills or a YYYY-MM-DD date for other schedules.
       </T>
       {tooMany && <T color={C.red}>Paste up to 200 lines and 30,000 characters at a time.</T>}
       {rows.some((r) => r.item && 'cardSource' in r.item && r.item.cardSource) && (
@@ -99,7 +91,6 @@ export function PasteBills({ selector, text, onChange }: { selector: ReactNode; 
                         item.cardSource ? 'Card · ' + item.cardSource : 'Checking',
                         cadenceLabel(item.cadence),
                         item.startDate,
-                        item.autopay && 'autopay',
                         item.estimate && 'estimate',
                       ]
                         .filter(Boolean)

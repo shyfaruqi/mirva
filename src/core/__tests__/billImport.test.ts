@@ -24,7 +24,7 @@ it('understands spreadsheet sources, repeat names on different days and calculat
   const saved = schema.parse(importBills(d, rows));
   expect(d.bills).toHaveLength(0);
   expect(saved.bills).toHaveLength(5);
-  expect(saved.bills[0]).toMatchObject({ autopay: true, amount: 1200.5 });
+  expect(saved.bills[0]).toMatchObject({ autopay: false, amount: 1200.5 });
   expect(saved.bills[3].cardSource).toBe('Business');
   expect(buildForecast(saved, today).events.map((e) => e.amount)).toEqual([-1200.5, -25, -25]);
   expect(reviewBills(text, saved, today).every((r) => r.issue)).toBe(true);
@@ -40,7 +40,7 @@ it('reviews plain text, pasted columns, loans and explicit dates without duplica
   expect(rows.map((r) => r.issue)).toEqual(Array(5).fill(undefined));
   const saved = schema.parse(importBills(d, rows));
   expect(saved.bills.map((b) => b.name)).toEqual(['Rent', 'Internet', 'Gas', 'Roof']);
-  expect(saved.bills[1].autopay).toBe(true);
+  expect(saved.bills[1].autopay).toBe(false);
   expect(saved.bills[2].estimate).toBe(true);
   expect(saved.loans[0]).toMatchObject({ payment: 300, apr: 5, paymentsLeft: 20, dueDay: 20 });
   expect(

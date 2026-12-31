@@ -56,25 +56,23 @@ export default function IncomeScreen() {
         />
       }
     >
-      {data.incomes.length === 0 ? (
-        <T muted>Add each paycheck in your household. Any mix works: weekly, every 2 weeks, twice a month or monthly.</T>
-      ) : null}
+      {data.incomes.length === 0 ? <T muted>Add your first paycheck.</T> : null}
       {data.incomes.map((inc) => {
         const next = forecast.events.find((e) => e.type === 'income' && e.refId === inc.id);
         return (
-          <Card key={inc.id}>
+          <Card pad={12} key={inc.id}>
             <Pressable
               onPress={() => router.push({ pathname: '/edit', params: { kind: 'income', id: inc.id } })}
               accessibilityRole="button"
-              style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}
+              style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, minHeight: 44 }}
             >
               <View style={{ flex: 1 }}>
-                <T size={17} weight="semibold">
+                <T size={14} weight="semibold">
                   {inc.name}
                 </T>
-                <T muted size={13}>{`${cadenceLabel(inc.cadence)}${next ? ` · next ${fmtDay(next.date)}` : ''}`}</T>
+                <T muted size={12}>{`${cadenceLabel(inc.cadence)}${next ? ` · next ${fmtDay(next.date)}` : ''}`}</T>
               </View>
-              <T size={17} weight="semibold" color={C.green}>
+              <T size={14} weight="semibold" color={C.green}>
                 {money(incomeAmountOn(inc, todayISO))}
               </T>
             </Pressable>
@@ -83,6 +81,7 @@ export default function IncomeScreen() {
                 <H2>Pay changes</H2>
                 {inc.changes.map((c, i) => (
                   <Row
+                    compact
                     key={i}
                     label={`${c.from <= todayISO ? 'Since' : 'From'} ${fmtLong(c.from).split(', ')[1]}, ${c.from.slice(0, 4)}`}
                     sub={c.note}
@@ -108,7 +107,7 @@ export default function IncomeScreen() {
               <View style={{ gap: 10, marginTop: 10 }}>
                 <DateField label="Starting on" value={from} onChange={setFrom} />
                 <Field label="New take-home amount" value={amt} onChangeText={setAmt} keyboard="decimal-pad" />
-                <Field label="Why (optional)" value={note} onChangeText={setNote} placeholder="Social Security cap resets" />
+                <Field label="Why (optional)" value={note} onChangeText={setNote} placeholder="Annual raise" />
                 <Btn
                   title="Add pay change"
                   disabled={!validMoney(amt) || parseMoney(amt) <= 0}
@@ -138,14 +137,6 @@ export default function IncomeScreen() {
           </Card>
         );
       })}
-      <Card pad={14}>
-        <T weight="medium">When does my check go up?</T>
-        <T muted size={13} style={{ marginTop: 4 }}>
-          Social Security tax stops once your pay for the year passes the wage cap ($184,500 in 2026, $192,300 in 2027), so your
-          take-home goes up for the rest of the year and drops back on January 1. Add both as pay changes and Mirva handles the
-          rest.
-        </T>
-      </Card>
     </Screen>
   );
 }

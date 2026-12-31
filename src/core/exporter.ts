@@ -48,16 +48,15 @@ export function workbookSheets(data: MirvaData): Sheet[] {
     },
     {
       name: 'Bills',
-      widths: [24, 12, 22, 10, 10, 18, 18],
+      widths: [24, 12, 22, 14, 18, 18],
       money: [1],
       rows: [
-        ['Bill', 'Amount', 'When', 'Autopay', 'Estimate', 'Paid from', 'Category'],
+        ['Bill', 'Amount', 'When', 'Amount type', 'Paid from', 'Category'],
         ...data.bills.map((b) => [
           b.name,
           b.amount,
           cadenceLabel(b.cadence),
-          b.autopay ? 'Yes' : 'No',
-          b.estimate ? 'Yes' : 'No',
+          b.estimate ? 'Estimate' : 'Actual',
           b.cardSource ?? 'Checking',
           b.category ?? 'Other',
         ]),

@@ -26,7 +26,7 @@ function spreadsheetBill(cells: string[], sources: string[], today: string): Ent
     amount: Number(value.replace(/[$,]/g, '')),
     cadence: { kind: 'monthly', day: Number(day) },
     startDate: nextDueDate(Number(day), today),
-    autopay: /\b(auto[ -]?pay|automatic)\b/i.test(name),
+    autopay: false,
     estimate: false,
     weekend: 'none',
     cardSource: /^(cash|checking)$/i.test(source) ? undefined : source,
@@ -46,7 +46,7 @@ function parseLine(source: string, today: string): Entry | string {
     if (match) rest = rest.replace(pattern, ' ');
     return match;
   };
-  const autopay = !!take(/\bauto[ -]?pay\b/i);
+  take(/\bauto[ -]?pay\b/i);
   const estimate = !!take(/\bestimate[d]?\b|~/i);
   const frequency =
     take(/\b(monthly|every month|once|one[- ]time|weekly|biweekly|quarterly|yearly)\b/i)?.[0].toLowerCase() ?? 'monthly';
@@ -99,7 +99,7 @@ function parseLine(source: string, today: string): Entry | string {
       countedThrough: addDays(startDate, -1),
     };
   }
-  const bill = { name, amount: Number(amount), autopay, estimate, weekend: 'none' as const, startDate };
+  const bill = { name, amount: Number(amount), autopay: false, estimate, weekend: 'none' as const, startDate };
   if (monthly) return { ...bill, cadence: { kind: 'monthly', day } };
   if (!date) return 'Include a full YYYY-MM-DD date for this schedule.';
   if (frequency === 'weekly' || frequency === 'biweekly' || frequency === 'quarterly' || frequency === 'yearly')

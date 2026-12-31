@@ -170,7 +170,6 @@ export default function Today() {
       </View>
       <Line label="Keep for upcoming bills" value={money(reserved)} color={C.gold} />
       <Line label="Safety buffer" value={money(f.floor)} />
-      {!!f.assumed && <Line label="Assumed since update" value={money(f.assumed, { sign: true })} />}
       {!!f.pending && <Line label="Pending payments" value={money(-f.pending)} />}
       {stale && <T color={C.gold}>Refresh your balance to confirm expected activity.</T>}
       {incomplete && <T color={C.gold}>Some card charges aren’t included yet. Choose their cards in Bills.</T>}
@@ -193,11 +192,7 @@ export default function Today() {
       </T>
       {!checklist.length && <T muted>No income or bills due.</T>}
       {checklist.map((e) => (
-        <BillDue
-          key={e.key}
-          event={e}
-          when={e.overdue ? e.sub : fmtDay(e.date) + (e.autopay && e.amount < 0 ? ' · autopay' : '')}
-        />
+        <BillDue key={e.key} event={e} when={e.overdue ? e.sub : fmtDay(e.date) + (e.estimate ? ' · Estimate' : '')} />
       ))}
       <Btn title="See all due dates" kind="secondary" onPress={() => router.push('/timeline')} />
     </Card>

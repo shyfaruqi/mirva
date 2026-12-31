@@ -85,7 +85,9 @@ export function markPaid(
     const l = d.loans.find((x) => x.id === p.targetId);
     if (l) {
       pay.priorDebt = { balance: l.balance, other: l.paymentsLeft };
-      if (prior < l.payment && complete) applyLoanPayment(l, cumulative, true);
+      // Older backups may already have counted a past installment.
+      const counted = prior === 0 && l.countedThrough && p.dueDate <= l.countedThrough;
+      if (!counted && prior < l.payment && complete) applyLoanPayment(l, cumulative, true);
     }
   }
   if (complete)
@@ -114,7 +116,7 @@ export function applyLoanPayment(l: Loan, amount: number, settled = false) {
   if (l.balance <= 0) l.paymentsLeft = 0;
 }
 
-/** Autopay loan payments that came due since we last looked count down by themselves. */
+/** Freeze due amounts without treating the passage of time as a payment. */
 export function rollForward(data: MirvaData, todayISO: ISODate): MirvaData {
   let changed = false;
   const d = clone(data);
@@ -139,19 +141,6 @@ export function rollForward(data: MirvaData, todayISO: ISODate): MirvaData {
   } else if (!d.trackedFrom) {
     d.trackedFrom = todayISO;
     changed = true;
-  }
-  for (const l of d.loans) {
-    const since = l.countedThrough ?? addDays(start, -1);
-    const dues = occurrences({ kind: 'monthly', day: l.dueDay }, addDays(since, 1), addDays(todayISO, -1));
-    for (const due of dues) {
-      if (d.payments.some((p) => p.targetType === 'loan' && p.targetId === l.id && p.dueDate === due)) continue;
-      if (l.paymentsLeft > 0) applyLoanPayment(l, l.payment);
-      changed = true;
-    }
-    if (addDays(todayISO, -1) > since) {
-      l.countedThrough = addDays(todayISO, -1);
-      changed = true;
-    }
   }
   const month = todayISO.slice(0, 7);
   const saved = savingsTotal(d);

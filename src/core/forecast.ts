@@ -42,8 +42,6 @@ export interface Forecast {
   bankBalance: number;
   /** Payments you marked paid that haven't cleared yet. */
   pending: number;
-  /** Autopay bills and paychecks that happened since you last updated your balance. */
-  assumed: number;
   /** What Mirva starts the projection from. */
   start: number;
   events: ForecastEvent[];
@@ -111,7 +109,6 @@ export function scheduledEvents(data: MirvaData, from: ISODate, to: ISODate): Ra
     for (const o of shiftedOccurrences(inc.cadence, inc.weekend, from, to)) {
       ev.push({
         ...base,
-        autopay: true,
         key: paymentKey('income', inc.id, o.due),
         date: o.on,
         due: o.due,
@@ -130,7 +127,6 @@ export function scheduledEvents(data: MirvaData, from: ISODate, to: ISODate): Ra
       if (b.endDate && o.due > b.endDate) continue;
       ev.push({
         ...base,
-        autopay: b.autopay,
         estimate: b.estimate,
         key: paymentKey('bill', b.id, o.due),
         date: o.on,
@@ -138,7 +134,7 @@ export function scheduledEvents(data: MirvaData, from: ISODate, to: ISODate): Ra
         type: 'bill',
         refId: b.id,
         label: b.name,
-        sub: b.autopay ? 'Bill · autopay' : b.estimate ? 'Bill · estimated' : 'Bill',
+        sub: 'Bill',
         amount: -b.amount,
       });
     }
@@ -175,7 +171,7 @@ export function scheduledEvents(data: MirvaData, from: ISODate, to: ISODate): Ra
     const carried = (data.obligations ?? []).filter((e) => {
       if (e.type !== 'loan' || e.refId !== l.id || e.date >= from) return false;
       const paid = allocated.get(e.key) ?? 0;
-      return paid > 0 && paid < Math.abs(e.amount);
+      return paid < Math.abs(e.amount) && (paid > 0 || !l.countedThrough || e.due > l.countedThrough);
     }).length;
     const dues = occurrences({ kind: 'monthly', day: l.dueDay }, from, to)
       .filter((due) => !l.countedThrough || due > l.countedThrough)
@@ -189,7 +185,6 @@ export function scheduledEvents(data: MirvaData, from: ISODate, to: ISODate): Ra
       const made = l.totalPayments ? l.totalPayments - l.paymentsLeft + carried + i + 1 : null;
       ev.push({
         ...base,
-        autopay: true,
         key: paymentKey('loan', l.id, due),
         date: due,
         due,
@@ -229,7 +224,6 @@ export function buildForecast(data: MirvaData, todayISO: ISODate): Forecast {
     data.payments.filter((p) => !p.cleared && !p.incoming && p.targetType !== 'income').map((p) => p.amount),
   );
   const raw: RawEvent[] = [];
-  const assumedAmounts: number[] = [];
   const past = scheduledEvents(data, data.trackedFrom ?? addDays(asOfDate, 1), addDays(todayISO, -1));
   const scheduled = scheduledEvents(data, todayISO, horizonEnd);
   // An occurrence frozen on first allocation or rollover takes precedence over a regenerated schedule.
@@ -239,15 +233,11 @@ export function buildForecast(data: MirvaData, todayISO: ISODate): Forecast {
     const left = remaining(e, paid);
     if (!left) continue;
     if (e.date < todayISO) {
-      if ((e.autopay && !paid.has(e.key)) || left > 0) {
-        if (e.date > asOfDate || (left < 0 && e.date === asOfDate)) assumedAmounts.push(left);
-      } else {
-        raw.push({ ...e, amount: left, date: todayISO, overdue: true, sub: 'Overdue · ' + e.due });
-      }
+      // Passing a due date never confirms a bank transaction.
+      if (left < 0) raw.push({ ...e, amount: left, date: todayISO, overdue: true, sub: 'Overdue · ' + e.due });
     } else raw.push({ ...e, amount: left });
   }
-  const assumed = total(assumedAmounts);
-  const start = total([data.balance.amount, -pending, assumed]);
+  const start = total([data.balance.amount, -pending]);
   if (s.weeklySpending > 0) {
     for (let d = todayISO; d <= horizonEnd; d = addDays(d, 7)) {
       raw.push({
@@ -302,7 +292,6 @@ export function buildForecast(data: MirvaData, todayISO: ISODate): Forecast {
     today: todayISO,
     bankBalance: data.balance.amount,
     pending,
-    assumed,
     start,
     events,
     lowest,

@@ -10,7 +10,7 @@ it('a partly paid loan remains due across rollover without adding a phantom inst
   const a = rollForward(markPaid(d, { ...payment, targetType: 'loan' }), '2028-03-01');
   expect(buildForecast(a, '2028-03-01').events.map((e) => e.amount)).toEqual([-300, -400]);
 });
-it('reserves an autopay still outstanding on the last balance date', () => {
+it('keeps a legacy autopay visible until confirmed, even after a balance refresh', () => {
   const d = plan();
   d.bills.push({
     id: 'x',
@@ -22,7 +22,13 @@ it('reserves an autopay still outstanding on the last balance date', () => {
     weekend: 'none',
   });
   const refreshed = setBalance(d, 2000, day, []);
-  expect(buildForecast(rollForward(refreshed, '2028-03-01'), '2028-03-01').start).toBe(1600);
+  const next = setBalance(refreshed, 2000, '2028-03-01', []);
+  expect(buildForecast(next, '2028-03-01')).toMatchObject({
+    start: 2000,
+    safeToUse: 1100,
+    events: [{ amount: -400, overdue: true }],
+  });
+  expect(next.payments).toHaveLength(0);
 });
 const day = '2028-02-29';
 function plan() {
@@ -128,6 +134,10 @@ it('includes final loan debit after rolling forward', () => {
     countedThrough: '2028-02-27',
   });
   const a = rollForward(d, day);
-  expect(buildForecast(a, day).start).toBe(1600);
+  expect(buildForecast(a, day)).toMatchObject({ start: 2000, events: [{ amount: -400, overdue: true }] });
+  expect(a.loans[0]).toMatchObject({ balance: 400, paymentsLeft: 1 });
+  const paid = markPaid(a, { ...payment, targetType: 'loan', dueDate: '2028-02-28', amount: 400, cleared: true });
+  expect(paid.loans[0]).toMatchObject({ balance: 0, paymentsLeft: 0 });
+  expect(buildForecast(paid, day).events).toHaveLength(0);
   expect(rollForward(a, day)).toEqual(a);
 });

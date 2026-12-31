@@ -1,5 +1,8 @@
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { useState } from 'react';
+import { Dropdown } from './Dropdown';
+import { Icon } from './icons';
+import { Pressable, View } from 'react-native';
 import { ActualField } from './MonthlyBudget';
 import { chargesFor, cardBudget, linkedCard } from '../core/cards';
 import { fmtShort } from '../core/dates';
@@ -12,6 +15,7 @@ import { money, C } from './theme';
 
 export function CardBudget({ compact = false }: { compact?: boolean }) {
   const { data, forecast: f, todayISO, update } = useStore();
+  const [expanded, setExpanded] = useState<string>();
   const budget = cardBudget(data, f);
   const { cards, unlinked, owed, projected, end, beforePay, extra } = budget;
   const open = (id?: string) => router.push({ pathname: '/edit', params: { kind: 'card', id } });
@@ -31,11 +35,10 @@ export function CardBudget({ compact = false }: { compact?: boolean }) {
       </H2>
       {unlinked.length > 0 && (
         <T color={C.gold}>
-          {unlinked.length} {unlinked.length === 1 ? 'bill needs' : 'bills need'} a card. These charges are missing from your
-          forecast.
+          {unlinked.length} {unlinked.length === 1 ? 'bill needs' : 'bills need'} a card.
         </T>
       )}
-      {!cards.length && !compact && <T muted>Add a card to plan its payment. Choose which bills go on it below.</T>}
+      {!cards.length && !compact && <T muted>No cards yet.</T>}
       {!!cards.length && (
         <>
           <View style={{ flexDirection: 'row', gap: 10, marginVertical: 8 }}>
@@ -43,7 +46,7 @@ export function CardBudget({ compact = false }: { compact?: boolean }) {
               <T muted size={13}>
                 Owed now
               </T>
-              <T size={21} weight="bold">
+              <T size={18} weight="bold">
                 {money(owed)}
               </T>
             </View>
@@ -51,30 +54,24 @@ export function CardBudget({ compact = false }: { compact?: boolean }) {
               <T muted size={13}>
                 Est. {fmtShort(end)}
               </T>
-              <T size={21} weight="bold" color={projected > owed ? C.red : C.green}>
+              <T size={18} weight="bold" color={projected > owed ? C.red : C.green}>
                 {money(projected)}
               </T>
             </View>
           </View>
-          <T weight="semibold">Available for cards · {money(budget.available)}</T>
-          <T>
+          <T size={14} weight="semibold">
+            Available for cards · {money(budget.available)}
+          </T>
+          <T size={13} muted>
             {money(beforePay)} planned {f.nextPayday ? 'before ' + fmtShort(f.nextPayday.date) : 'through ' + fmtShort(end)}.
           </T>
-          {extra > 0 ? (
-            <T color={C.gold}>
-              {money(extra)} more could go toward cards from your spending money. {cards.find((r) => r.extra)?.card.name} first.
-            </T>
-          ) : (
-            <T muted size={13}>
-              Extra payments use available spending money after bills and your buffer.
+          {extra > 0 && (
+            <T size={14} color={C.gold}>
+              Extra available · {money(extra)} for {cards.find((r) => r.extra)?.card.name} first
             </T>
           )}
           {!compact && (
             <>
-              <T muted size={13}>
-                Highest current APR first. Estimates include linked charges, planned payments and monthly interest on unpaid
-                statements. Update balances when statements arrive.
-              </T>
               <UndoCheck />
               {cards.map(({ card: c, projection: p, apr, next, extra: more }) => {
                 const due = next?.due ?? nextDueDate(c.dueDay, todayISO);
@@ -100,43 +97,70 @@ export function CardBudget({ compact = false }: { compact?: boolean }) {
                   autopay: false,
                 };
                 return (
-                  <View key={c.id} style={{ gap: 6, borderTopWidth: 1, borderColor: C.line, marginTop: 12, paddingTop: 8 }}>
+                  <View key={c.id} style={{ gap: 6, borderTopWidth: 1, borderColor: C.line, marginTop: 6, paddingTop: 2 }}>
                     <Row
+                      compact
                       label={c.name}
                       sub={
-                        c.active ? (next?.overdue ? 'Overdue · ' : 'Due ') + fmtShort(due) + ' · ' + apr + '% APR' : 'Paused'
+                        c.active
+                          ? (next?.overdue ? 'Overdue · ' : '') +
+                            money(planned) +
+                            ' on ' +
+                            fmtShort(due) +
+                            ' · ' +
+                            apr +
+                            '% APR'
+                          : 'Paused'
                       }
                       amount={money(c.fullBalance)}
-                      onPress={() => open(c.id)}
+                      accessibilityLabel={c.name + ' payment details'}
+                      right={<Icon name={expanded === c.id ? 'down' : 'chevron'} color={C.muted} size={18} />}
+                      onPress={() => setExpanded(expanded === c.id ? undefined : c.id)}
                       last
                     />
-                    <T muted size={13}>
-                      {money(total(p.charges.map((x) => x.amount)))} in charges · {money(p.interest)} est. interest ·{' '}
-                      {money(p.balance)} left by {fmtShort(end)}
-                    </T>
-                    {c.active && (
+                    {expanded === c.id && (
                       <>
-                        <T>
-                          Minimum {money(c.minimum)} · Planned {money(planned)}
-                        </T>
-                        {more > 0 && (
-                          <T color={C.gold}>
-                            Suggested {money(suggested)} including {money(more)} extra
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => open(c.id)}
+                          style={{ alignSelf: 'flex-start', paddingVertical: 6 }}
+                        >
+                          <T color={C.gold} weight="semibold">
+                            Edit card
                           </T>
-                        )}
-                        <T color={pending ? C.gold : C.muted} size={13}>
-                          Sent {money(pending)} awaiting bank · Cleared {money(cleared)}
+                        </Pressable>
+                        <T muted size={13}>
+                          {money(total(p.charges.map((x) => x.amount)))} in charges · {money(p.interest)} est. interest ·{' '}
+                          {money(p.balance)} left by {fmtShort(end)}
                         </T>
-                        {next && planned <= c.fullBalance && (
-                          <Row
-                            label={'Mark ' + money(planned) + ' paid'}
-                            sub="Check when included in your balance"
-                            left={<CheckOff event={next} />}
-                            last
-                          />
-                        )}
-                        {c.fullBalance > 0 && (
-                          <PaymentEntry key={event.key} event={event} limit={c.fullBalance} initial={suggested} />
+                        {c.active && (
+                          <>
+                            <T>
+                              Minimum {money(c.minimum)} · Planned {money(planned)}
+                            </T>
+                            {more > 0 && (
+                              <T color={C.gold}>
+                                Suggested {money(suggested)} including {money(more)} extra
+                              </T>
+                            )}
+                            {!!(pending || cleared) && (
+                              <T color={pending ? C.gold : C.muted} size={13}>
+                                Pending {money(pending)} · Cleared {money(cleared)}
+                              </T>
+                            )}
+                            {next && planned <= c.fullBalance && (
+                              <Row
+                                compact
+                                label={money(planned) + ' in balance'}
+
+                                left={<CheckOff event={next} />}
+                                last
+                              />
+                            )}
+                            {c.fullBalance > 0 && (
+                              <PaymentEntry key={event.key} event={event} limit={c.fullBalance} initial={suggested} />
+                            )}
+                          </>
                         )}
                       </>
                     )}
@@ -150,9 +174,7 @@ export function CardBudget({ compact = false }: { compact?: boolean }) {
       {!compact && data.bills.some((b) => b.cardSource) && (
         <View style={{ gap: 10, marginTop: 12 }}>
           <H2>Bills charged to cards</H2>
-          <T muted size={13}>
-            Choose the card for each bill. Only the card payment comes from checking.
-          </T>
+
           {data.bills
             .filter((b) => b.cardSource)
             .map((b) => {
@@ -164,9 +186,10 @@ export function CardBudget({ compact = false }: { compact?: boolean }) {
               return (
                 <View key={b.id} style={{ gap: 4 }}>
                   <Row
+                    compact
                     label={b.name}
                     amount={money(b.amount)}
-                    sub={linked?.name ?? 'Choose a card · ' + b.cardSource}
+                    sub={linked?.name ?? b.cardSource}
                     onPress={() => router.push({ pathname: '/edit', params: { kind: 'bill', id: b.id } })}
                     last
                   />
@@ -185,21 +208,24 @@ export function CardBudget({ compact = false }: { compact?: boolean }) {
                       }}
                     />
                   ))}
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                    {data.cards.map((c) => (
-                      <Pill
-                        key={c.id}
-                        title={c.name}
-                        on={linked?.id === c.id}
-                        onPress={() =>
+                  {!linked && data.cards.length > 0 && (
+                    <Dropdown
+                      label={'Card for ' + b.name}
+                      value=""
+                      options={[
+                        { value: '', label: 'Choose a card' },
+                        ...data.cards.map((c) => ({ value: c.id, label: c.name, icon: 'bills' })),
+                      ]}
+                      onChange={(id) => {
+                        const c = data.cards.find((card) => card.id === id);
+                        if (c)
                           update((d) => ({
                             ...d,
                             bills: d.bills.map((x) => (x.id === b.id ? { ...x, cardId: c.id, cardSource: c.name } : x)),
-                          }))
-                        }
-                      />
-                    ))}
-                  </View>
+                          }));
+                      }}
+                    />
+                  )}
                 </View>
               );
             })}

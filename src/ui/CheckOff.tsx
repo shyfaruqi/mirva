@@ -76,7 +76,7 @@ export function CheckOff({ event: e }: { event: ChecklistRow }) {
       aria-checked={!!e.included}
       accessibilityLabel={e.label + ' included in balance'}
       onPress={() => (e.included ? update((d) => uncheck(d, e)) : pay(e))}
-      style={{ width: 38, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
+      style={{ width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
     >
       <View
         style={{
@@ -201,16 +201,18 @@ export function BillDue({ event: e, when }: { event: ChecklistRow; when: string 
   return (
     <View>
       <Row
+        compact
         label={e.label}
         sub={when + (e.included ? ' · In balance' : '')}
         left={<CheckOff event={e} />}
         right={
           <Pressable
+            hitSlop={10}
             disabled={!editable}
             accessibilityLabel={'Change payment for ' + e.label}
             onPress={() => setEditing(!editing)}
           >
-            <T weight="semibold" color={e.included ? C.muted : e.amount > 0 ? C.green : e.overdue ? C.red : C.text}>
+            <T size={14} weight="semibold" color={e.included ? C.muted : e.amount > 0 ? C.green : e.overdue ? C.red : C.text}>
               {money(e.amount, { sign: true })}
             </T>
           </Pressable>

@@ -122,7 +122,12 @@ export function T({
     <Text
       numberOfLines={numberOfLines}
       style={[
-        { color: color ?? (muted ? C.muted : C.text), fontSize: size, fontFamily: F[weight], lineHeight: Math.round(size * 1.4) },
+        {
+          color: color ?? (muted ? C.muted : C.text),
+          fontSize: size,
+          fontFamily: F[weight],
+          lineHeight: Math.round(size * 1.4),
+        },
         style,
       ]}
     >
@@ -133,6 +138,7 @@ export function T({
 
 /** A list row: label and sub-line on the left, amount on the right. */
 export function Row({
+  compact = false,
   label,
   sub,
   amount,
@@ -143,6 +149,7 @@ export function Row({
   right,
   accessibilityLabel,
 }: {
+  compact?: boolean;
   label: string;
   sub?: string;
   amount?: string;
@@ -154,18 +161,20 @@ export function Row({
   accessibilityLabel?: string;
 }) {
   const body = (
-    <View style={[s.row, !last && s.rowLine]}>
+    <View style={[s.row, compact && { paddingVertical: 3, gap: 8 }, !last && s.rowLine]}>
       {left}
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <T weight="medium">{label}</T>
+      <View style={{ flex: 1, minWidth: 0, gap: compact ? 0 : 2 }}>
+        <T size={compact ? 14 : 15} weight="medium">
+          {label}
+        </T>
         {sub ? (
-          <T muted size={13}>
+          <T muted size={compact ? 12 : 13}>
             {sub}
           </T>
         ) : null}
       </View>
       {amount ? (
-        <T weight="semibold" color={amountColor}>
+        <T size={compact ? 14 : 15} weight="semibold" color={amountColor}>
           {amount}
         </T>
       ) : null}
@@ -294,7 +303,12 @@ export function Segmented<V extends string>({
             style={[s.segItem, on && { backgroundColor: C.gold }]}
           >
             <Text
-              style={{ color: on ? C.onGold : C.text, fontFamily: on ? F.semibold : F.medium, fontSize: 14, textAlign: 'center' }}
+              style={{
+                color: on ? C.onGold : C.text,
+                fontFamily: on ? F.semibold : F.medium,
+                fontSize: 14,
+                textAlign: 'center',
+              }}
             >
               {o.label}
             </Text>
