@@ -1,8 +1,10 @@
+import { projectCard } from './cards';
 import { cents, dollars, total } from './money';
 import { addDays, dateInMonth, fromISO, type ISODate, toISO } from './dates';
 import { shiftedOccurrences, occurrences } from './schedule';
 import type { CreditCard, Income, MirvaData, Payment, TargetType } from './types';
 
+export { plannedCardPayment } from './cards';
 export interface ForecastEvent {
   key: string;
   /** The date the money actually moves (after weekend shifts). */
@@ -71,20 +73,6 @@ export function incomeAmountOn(inc: Income, date: ISODate): number {
     }
   }
   return amt;
-}
-
-/** What the card plan will pay on its next due date. */
-export function plannedCardPayment(card: CreditCard): number {
-  switch (card.plan) {
-    case 'minimum':
-      return Math.min(card.minimum, card.statementBalance);
-    case 'statement':
-      return card.statementBalance;
-    case 'full':
-      return card.fullBalance;
-    case 'custom':
-      return Math.min(card.planAmount ?? card.minimum, card.fullBalance);
-  }
 }
 
 /** Monthly interest you'd pay on what's left of the statement balance. */
@@ -157,11 +145,7 @@ export function scheduledEvents(data: MirvaData, from: ISODate, to: ISODate): Ra
   }
   for (const c of data.cards) {
     if (!c.active) continue;
-    const dues = occurrences({ kind: 'monthly', day: c.dueDay }, from, to);
-    dues.forEach((due, i) => {
-      // The next statement is known. Later months assume a similar statement, or the minimum on a minimum plan.
-      const amt =
-        i === 0 ? plannedCardPayment(c) : c.plan === 'minimum' ? c.minimum : Math.max(plannedCardPayment(c), c.minimum);
+    projectCard(data, c, from, to).payments.forEach(({ due, amount: amt, estimate }) => {
       if (amt <= 0) return;
       const planLabel =
         c.plan === 'minimum'
@@ -173,7 +157,7 @@ export function scheduledEvents(data: MirvaData, from: ISODate, to: ISODate): Ra
               : 'pay statement';
       ev.push({
         ...base,
-        estimate: i > 0,
+        estimate,
         key: paymentKey('card', c.id, due),
         date: due,
         due,
@@ -195,7 +179,11 @@ export function scheduledEvents(data: MirvaData, from: ISODate, to: ISODate): Ra
     }).length;
     const dues = occurrences({ kind: 'monthly', day: l.dueDay }, from, to)
       .filter((due) => !l.countedThrough || due > l.countedThrough)
-      .filter((due) => (allocated.get(paymentKey('loan', l.id, due)) ?? 0) < l.payment)
+      .filter((due) => {
+        const key = paymentKey('loan', l.id, due);
+        const dueAmount = Math.abs(data.obligations?.find((e) => e.key === key)?.amount ?? l.payment);
+        return (allocated.get(key) ?? 0) < dueAmount;
+      })
       .slice(0, Math.max(0, l.paymentsLeft - carried));
     dues.forEach((due, i) => {
       const made = l.totalPayments ? l.totalPayments - l.paymentsLeft + carried + i + 1 : null;
@@ -270,7 +258,7 @@ export function buildForecast(data: MirvaData, todayISO: ISODate): Forecast {
         refId: 'spending',
         label: 'Everyday spending',
         sub: 'Groceries, gas and the like',
-        amount: -s.weeklySpending,
+        amount: -(data.actuals?.find((x) => x.key === 'spending:' + d)?.amount ?? s.weeklySpending),
         overdue: false,
         autopay: false,
         estimate: true,
@@ -294,7 +282,7 @@ export function buildForecast(data: MirvaData, todayISO: ISODate): Forecast {
   const safeToUse = Math.max(0, dollars(cents(lowest.amount) - cents(floor)));
   const nextPayday = events.find((e) => e.type === 'income' && e.amount > 0) ?? null;
   const safeUntil = nextPayday?.date ?? null;
-  const keepUntil = nextPayday ? nextPayday.date : lowest.date;
+  const keepUntil = nextPayday ? nextPayday.date : horizonEnd;
   const keepItems = events.filter((e) => e.amount < 0 && e.date <= keepUntil);
   const shortfall = lowest.amount < floor ? { amount: round2(floor - lowest.amount), date: lowest.date } : null;
 

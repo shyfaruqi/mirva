@@ -101,11 +101,15 @@ async function smoke() {
       await expect(
         page.getByLabel("Checking balance", { exact: true }),
       ).toBeEditable();
-      await page.getByRole("link", { name: "Today" }).click();
+      await page.getByText("Cancel", {exact:true}).click();
       await page.getByText("Try it with sample data", { exact: true }).click();
       await expect(
-        page.getByText("Can I afford it?", { exact: true }),
+        page.getByText("Update balance", { exact: true }),
       ).toBeVisible();
+      await page.getByText("Paycheck landed",{exact:true}).first().click();
+      await page.getByLabel("Deposit received").fill("1450");
+      await page.getByText("Add to my balance",{exact:true}).click();
+      await page.getByText("Undo",{exact:true}).click();
       await page.getByRole("tab", { name: "Calendar" }).click();
       await expect(page.getByText(/Choose a date/)).toBeVisible();
       await page.getByLabel("Next month").click();

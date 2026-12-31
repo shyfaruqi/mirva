@@ -178,20 +178,13 @@ export default function Settings() {
       </Card>
 
       <Card pad={14}>
-        <H2>Sharing, backup and history</H2>
+        <H2>Sharing and backup</H2>
         <Row label="Share plan" sub="Summary, file or shared folder" onPress={() => go('/share')} right={chevron} />
         <Row
           label="Backup and Excel"
           sub="Save a backup file and an Excel workbook, or restore"
           onPress={() => go('/backup')}
           right={chevron}
-        />
-        <Row
-          label="History and export"
-          sub="Every half-month, kept on this device"
-          onPress={() => go('/history')}
-          right={chevron}
-          last
         />
       </Card>
 

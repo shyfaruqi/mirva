@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { CheckOff, UndoCheck, ActualEntry } from '../../ui/CheckOff';
 import { useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { addDays, daysInMonth, dayName, fmtDay, fromISO, monthName } from '../../core/dates';
@@ -14,6 +14,7 @@ export default function Timeline() {
 
   const wide = useWide();
   const [mode, setMode] = useState<'period' | 'month' | 'list'>('month');
+  const [editing, setEditing] = useState('');
   const [choice, setSelected] = useState(f.today);
   const day = f.daily.find((d) => d.date === choice) ?? f.daily[0];
   const selected = day.date;
@@ -233,6 +234,7 @@ export default function Timeline() {
                 Each amount shows the balance after it posts.
               </T>
             )}
+            <UndoCheck />
             {events.map((e, i) => {
               const m = fromISO(e.date).getMonth();
               const header =
@@ -263,38 +265,38 @@ export default function Timeline() {
                     <Row
                       label={e.label}
                       sub={`${low ? 'Lowest point · ' : ''}${e.sub}${e.estimate ? ' · estimate' : ''}`}
-                      onPress={
-                        e.type !== 'spending' && e.amount < 0
-                          ? () =>
-                              router.push({
-                                pathname: e.type === 'card' ? '/card-payment' : '/mark-paid',
-                                params: { key: e.key },
-                              })
-                          : undefined
-                      }
                       left={
-                        <View style={{ width: 40, alignItems: 'center' }}>
-                          <T muted size={11}>
-                            {dayName(e.date).toUpperCase()}
-                          </T>
-                          <T weight="semibold" size={16}>
-                            {String(fromISO(e.date).getDate())}
-                          </T>
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                          <CheckOff event={e} />
+                          <View style={{ width: 40, alignItems: 'center' }}>
+                            <T muted size={11}>
+                              {dayName(e.date).toUpperCase()}
+                            </T>
+                            <T weight="semibold" size={16}>
+                              {String(fromISO(e.date).getDate())}
+                            </T>
+                          </View>
                         </View>
                       }
                       right={
-                        <View style={{ alignItems: 'flex-end' }}>
+                        <Pressable
+                          disabled={e.amount >= 0}
+                          onPress={() => setEditing(e.key === editing ? '' : e.key)}
+                          accessibilityLabel={'Change payment for ' + e.label}
+                          style={{ alignItems: 'flex-end' }}
+                        >
                           <T weight="semibold" color={e.amount > 0 ? C.green : e.overdue ? C.red : C.text}>
                             {money(e.amount, { sign: true })}
                           </T>
                           <T muted size={12}>
                             {money(e.balanceAfter)}
                           </T>
-                        </View>
+                        </Pressable>
                       }
                       last={i === events.length - 1}
                       accessibilityLabel={`${fmtDay(e.date)}, ${e.label}, ${money(e.amount, { sign: true })}, balance after ${money(e.balanceAfter)}`}
                     />
+                    {editing === e.key && <ActualEntry event={e} close={() => setEditing('')} />}
                   </View>
                 </View>
               );

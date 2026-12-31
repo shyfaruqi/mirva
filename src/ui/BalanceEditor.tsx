@@ -1,19 +1,24 @@
-import { router } from 'expo-router';
+import { upcomingChecks } from '../core/paychecks';
 import { useState } from 'react';
 import { setBalance, markPaid } from '../core/actions';
 import { validMoney, total } from '../core/money';
 import { useStore } from '../state/store';
-import { Btn, Field, Screen, T, Toggle, Card, H2 } from '../ui/kit';
+import { Btn, Field, T, Toggle, Card, H2 } from '../ui/kit';
 import { money, parseMoney } from '../ui/theme';
 
-export default function UpdateBalance() {
+export function BalanceEditor({ close }: { close: () => void }) {
   const { data, forecast, update, todayISO } = useStore();
   const [text, setText] = useState(data.balance.amount ? String(data.balance.amount) : '');
   const [ids, setIds] = useState<string[]>([]);
   const pending = data.payments.filter((p) => !p.cleared);
-  const due = forecast.events.filter((e) => e.date === todayISO && e.type !== 'spending');
+  const due = [
+    ...forecast.events.filter((e) => e.date === todayISO && e.type !== 'spending' && e.type !== 'income'),
+    ...upcomingChecks(data, todayISO),
+  ];
   const toggle = (id: string) => setIds((old) => (old.includes(id) ? old.filter((k) => k !== id) : [...old, id]));
-  const left = total(pending.filter((p) => !p.incoming && p.targetType !== 'income' && !ids.includes(p.id)).map((p) => p.amount));
+  const left = total(
+    pending.filter((p) => !p.incoming && p.targetType !== 'income' && !ids.includes(p.id)).map((p) => p.amount),
+  );
   const save = () => {
     update((d, t) => {
       for (const e of due) {
@@ -30,19 +35,23 @@ export default function UpdateBalance() {
       }
       return setBalance(d, parseMoney(text), t, ids);
     });
-    router.back();
+    close();
   };
   return (
-    <Screen
-      back="Today"
-      title="Update balance"
-      footer={<Btn title="Save balance" onPress={save} disabled={!validMoney(text, true)} />}
-    >
-      <Field label="Checking balance" value={text} onChangeText={setText} keyboard="decimal-pad" big placeholder="$0" autoFocus />
+    <Card>
+      <Field
+        label="Checking balance"
+        value={text}
+        onChangeText={setText}
+        keyboard="decimal-pad"
+        big
+        placeholder="$0"
+        autoFocus
+      />
       <T muted>Select only the items already included in this bank balance. Leave pending payments unchecked.</T>
       {pending.length > 0 && (
         <Card>
-          <H2>Recorded payments</H2>
+          <H2>Included in this balance?</H2>
           {pending.map((p) => (
             <Toggle
               key={p.id}
@@ -56,7 +65,7 @@ export default function UpdateBalance() {
       )}
       {due.length > 0 && (
         <Card>
-          <H2>Today and overdue</H2>
+          <H2>Bills and incoming pay already included?</H2>
           {due.map((e) => (
             <Toggle
               key={e.key}
@@ -69,6 +78,8 @@ export default function UpdateBalance() {
         </Card>
       )}
       <T weight="semibold">{'After pending debits · ' + money(total([parseMoney(text), -left]))}</T>
-    </Screen>
+      <Btn title="Save balance" onPress={save} disabled={!validMoney(text, true)} />
+      <Btn kind="secondary" title="Cancel" onPress={close} />
+    </Card>
   );
 }

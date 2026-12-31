@@ -71,7 +71,7 @@ Confirm the seller and support contact before using these public links.
 * Suggested subtitle — Plan bills between paydays
 * Review notes — No login or bank connection is required. Select “Try it
   with sample data” on the opening screen to explore a household plan.
-  Choose “Try a purchase” to see how a purchase affects projected balances.
+  Check off a bill on Today or open Calendar to inspect upcoming payments.
   Reminders are optional and run locally.
 
 Review App Privacy for the submitted build including SDKs. Mirva processes

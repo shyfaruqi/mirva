@@ -1,4 +1,6 @@
 // Pure changes to the data. The app's store calls these; tests can too.
+import { withActual, categoryOf } from './budget';
+import { chargesFor, linkedCard, outstandingCards } from './cards';
 import { paymentKey, scheduledEvents } from './forecast';
 import { total } from './money';
 import { toISO, addDays, type ISODate } from './dates';
@@ -17,17 +19,10 @@ function log(d: MirvaData, e: Omit<LedgerEntry, 'id'>) {
 
 export function setBalance(data: MirvaData, amount: number, todayISO: ISODate, clearedPending: string[]): MirvaData {
   const d = clone(rollForward(data, todayISO));
-  const prev = d.balance.amount;
+  d.balanceEntered = true;
   d.balance = { amount, asOf: toISO(new Date()) === todayISO ? new Date().toISOString() : todayISO + 'T12:00:00' };
   for (const p of d.payments) if (clearedPending.includes(p.id)) p.cleared = true;
-  log(d, {
-    date: todayISO,
-    kind: 'balance',
-    label: 'Balance updated',
-    amount: 0,
-    putToWork: 0,
-    note: `From $${prev.toFixed(2)} to $${amount.toFixed(2)}`,
-  });
+
   return d;
 }
 
@@ -41,16 +36,27 @@ export function markPaid(
     paidOn: ISODate;
     cleared: boolean;
     kind?: PaymentKind;
+    settled?: boolean;
     label: string;
   },
 ): MirvaData {
   const d = clone(data);
   const key = paymentKey(p.targetType, p.targetId, p.dueDate);
   const existing = d.obligations?.find((e) => e.key === key);
-  const event = existing ?? scheduledEvents(d, addDays(p.dueDate, -3), addDays(p.dueDate, 3)).find((e) => e.key === key);
+  const event =
+    existing ??
+    scheduledEvents(
+      d,
+      p.targetType === 'card' && p.paidOn < p.dueDate ? p.paidOn : addDays(p.dueDate, -3),
+      addDays(p.dueDate, 3),
+    ).find((e) => e.key === key);
   if (event && !existing) (d.obligations ??= []).push(event);
   const incoming = p.targetType === 'income' || (event?.amount ?? 0) > 0;
   const prior = total(d.payments.filter((x) => paymentKey(x.targetType, x.targetId, x.dueDate) === key).map((x) => x.amount));
+  const cumulative = total([prior, p.amount]);
+  const budget = Math.abs(event?.amount ?? 0);
+  const complete = p.settled || incoming || cumulative >= budget;
+  if (event && complete && p.settled) event.amount = (incoming ? 1 : -1) * cumulative;
   const pay: Payment = {
     label: p.label,
     incoming,
@@ -64,42 +70,33 @@ export function markPaid(
     kind: p.kind ?? 'regular',
   };
   d.payments.push(pay);
-  let putToWork = 0;
+
   if (p.targetType === 'card') {
     const c = d.cards.find((x) => x.id === p.targetId);
     if (c) {
-      putToWork = Math.max(0, p.amount - c.minimum);
+      const dueAlreadyReserved = p.dueDate < (d.trackedFrom ?? p.paidOn) && !!existing;
+      const statement = c.statementBalance;
       applyCardPayment(c, p.amount);
+      if (dueAlreadyReserved) c.statementBalance = Math.min(statement, c.fullBalance);
     }
   }
   if (p.targetType === 'loan') {
     const l = d.loans.find((x) => x.id === p.targetId);
     if (l) {
-      putToWork = Math.max(0, p.amount - l.payment);
-      const cumulative = total([prior, p.amount]);
-      if (prior < l.payment && cumulative >= l.payment) applyLoanPayment(l, cumulative);
+      if (prior < l.payment && complete) applyLoanPayment(l, cumulative, true);
     }
   }
-  const note = p.targetType === 'card' ? kindNote(pay.kind) : undefined;
-  log(d, {
-    date: p.paidOn,
-    kind: p.targetType === 'oneTime' ? 'oneTime' : p.targetType === 'income' ? 'income' : p.targetType,
-    label: p.label,
-    amount: incoming ? p.amount : -p.amount,
-    putToWork,
-    note,
-  });
+  if (complete)
+    return withActual(d, {
+      key,
+      date: p.dueDate,
+      label: p.label,
+      budget,
+      amount: cumulative,
+      category: categoryOf(d, { type: p.targetType, refId: p.targetId }),
+      group: incoming ? 'income' : p.targetType === 'card' ? 'payment' : 'expense',
+    });
   return d;
-}
-
-function kindNote(k: PaymentKind) {
-  return k === 'minimum'
-    ? 'Minimum'
-    : k === 'statement'
-      ? 'Statement, paid in full'
-      : k === 'full'
-        ? 'Full balance'
-        : 'Custom amount';
 }
 
 export function applyCardPayment(c: CreditCard, amount: number) {
@@ -107,10 +104,10 @@ export function applyCardPayment(c: CreditCard, amount: number) {
   c.fullBalance = Math.max(0, round(c.fullBalance - amount));
 }
 
-export function applyLoanPayment(l: Loan, amount: number) {
+export function applyLoanPayment(l: Loan, amount: number, settled = false) {
   const interest = (l.balance * l.apr) / 100 / 12;
   l.balance = Math.max(0, round(l.balance - Math.max(0, amount - interest)));
-  if (amount >= l.payment) l.paymentsLeft = Math.max(0, l.paymentsLeft - 1);
+  if (settled || amount >= l.payment) l.paymentsLeft = Math.max(0, l.paymentsLeft - 1);
   // An extra payment shortens the loan.
   if (l.balance <= 0) l.paymentsLeft = 0;
 }
@@ -126,6 +123,15 @@ export function rollForward(data: MirvaData, todayISO: ISODate): MirvaData {
       if (!frozen.has(event.key)) frozen.set(event.key, event);
     }
     d.obligations = [...frozen.values()];
+    for (const card of d.cards) {
+      const charges = chargesFor(d, card, start, addDays(todayISO, -1));
+      card.fullBalance = total([card.fullBalance, ...charges.map((x) => x.amount)]);
+      // Leave unpaid past dues in obligations. Don't reserve them again next month.
+      if (occurrences({ kind: 'monthly', day: card.dueDay }, start, addDays(todayISO, -1)).length) {
+        const overdue = outstandingCards(d, card.id, todayISO);
+        card.statementBalance = Math.max(0, total([card.fullBalance, -overdue]));
+      }
+    }
     d.trackedFrom = todayISO;
     changed = true;
   } else if (!d.trackedFrom) {
@@ -171,6 +177,15 @@ export function upsert<K extends Collection>(data: MirvaData, key: K, item: Mirv
   const i = list.findIndex((x) => x.id === (item as { id: string }).id);
   if (i >= 0) list[i] = item as { id: string };
   else list.push(item as { id: string });
+  if (key === 'cards') {
+    for (const b of d.bills) {
+      const card = linkedCard(b, data.cards) ?? linkedCard(b, d.cards);
+      if (card) {
+        b.cardId = card.id;
+        b.cardSource = d.cards.find((x) => x.id === card.id)?.name ?? card.name;
+      }
+    }
+  }
   return d;
 }
 
@@ -211,7 +226,8 @@ export function recordUse(
       const a = [...d.savings.accounts].sort((x, y) => y.apr - x.apr)[0];
       if (a) a.balance = round(a.balance + it.amount);
     } else {
-      const a = d.savings.accounts.find((x) => x.id === it.targetId) ?? [...d.savings.accounts].sort((x, y) => y.apr - x.apr)[0];
+      const a =
+        d.savings.accounts.find((x) => x.id === it.targetId) ?? [...d.savings.accounts].sort((x, y) => y.apr - x.apr)[0];
       if (a) a.balance = round(a.balance + it.amount);
     }
     // It leaves checking now: a one-time item today, already counted as paid.

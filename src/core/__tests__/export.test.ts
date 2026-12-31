@@ -6,11 +6,11 @@ import { sampleData } from '../sample';
 
 describe('exports', () => {
   const data = sampleData('2026-12-19');
-  it('writes a workbook with seven tabs that Excel can open', () => {
+  it('writes a workbook with eight tabs that Excel can open', () => {
     const files = unzipSync(buildWorkbook(data));
     expect(Object.keys(files)).toContain('xl/workbook.xml');
     expect(strFromU8(files['xl/workbook.xml'])).toContain('Card payments');
-    expect(workbookSheets(data)).toHaveLength(7);
+    expect(workbookSheets(data)).toHaveLength(8);
   });
   it('round-trips the JSON backup', () => {
     expect(parseBackup(backupJson(data))).toEqual(data);

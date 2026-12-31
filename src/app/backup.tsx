@@ -73,7 +73,7 @@ export default function Backup() {
             <T size={14} weight="semibold">
               Excel workbook (.xlsx)
             </T>
-            : Summary, Bills, Cards, Card payments, Paychecks, Savings and History tabs.
+            : Budget vs actual, Summary, Bills, Cards, Card payments, Paychecks, Savings and History tabs.
           </T>
         </View>
         <Btn title="Back up now" onPress={backup} />

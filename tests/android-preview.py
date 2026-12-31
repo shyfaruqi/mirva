@@ -48,7 +48,7 @@ def tap(label, scroll=False):
 try:
     adb("shell", "am", "start", "-W", "-n", "app.mirva/.MainActivity")
     tap("Try it with sample data", scroll=True)
-    find("Can I afford it?")
+    find("Update balance")
     capture("01-today")
     tap("Calendar")
     find("Forecast")

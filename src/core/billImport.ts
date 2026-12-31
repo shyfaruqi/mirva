@@ -1,3 +1,4 @@
+import { linkedCard } from './cards';
 import { newId } from './actions';
 import { addDays, fromISO, toISO } from './dates';
 import { nextDueDate } from './forecast';
@@ -148,7 +149,10 @@ export function importBills(data: MirvaData, rows: ImportRow[]): MirvaData {
   for (const { item } of rows) {
     if (!item) continue;
     if ('payment' in item) loans.push({ ...item, id: newId('loan') });
-    else bills.push({ ...item, id: newId('bill') });
+    else {
+      const bill = { ...item, id: newId('bill') };
+      bills.push({ ...bill, cardId: linkedCard(bill, data.cards)?.id });
+    }
   }
   return { ...data, bills, loans };
 }

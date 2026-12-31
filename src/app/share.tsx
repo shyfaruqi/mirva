@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Platform, Share } from 'react-native';
+import { linkedCard } from '../core/cards';
 import { backupJson } from '../core/exporter';
 import { rollForward } from '../core/actions';
 import { decode } from '../core/schema';
@@ -19,11 +20,28 @@ export default function SharePlan() {
   const [preview, setPreview] = useState<MirvaData>();
   const [status, setStatus] = useState('');
   const summary =
+    (data.bills.some((b) => b.cardSource && !linkedCard(b, data.cards))
+      ? 'Incomplete forecast · unassigned card bills. '
+      : '') +
     'Mirva · ' +
     (data.reviewed && toISO(new Date(data.balance.asOf)) === todayISO ? 'Available' : 'Estimate') +
     ' ' +
     money(f.safeToUse) +
     (f.nextPayday ? ' until ' + fmtDay(f.nextPayday.date) : ' over ' + data.settings.horizonDays + ' days') +
+    '. Checking ' +
+    money(f.bankBalance) +
+    '. Keep ' +
+    money(f.keep) +
+    ' for bills and buffer, plus ' +
+    money(f.pending) +
+    ' waiting to clear.' +
+    (f.shortfall ? ' Short ' + money(f.shortfall.amount) + ' on ' + fmtDay(f.shortfall.date) + '.' : '') +
+    '\nUnpaid ' +
+    (f.safeUntil ? 'through ' + fmtDay(f.safeUntil) : 'in the forecast') +
+    ' · ' +
+    (f.keepItems
+      .map((e) => e.label + ' ' + money(-e.amount) + ' (' + (e.overdue ? 'overdue' : fmtDay(e.due)) + ')')
+      .join(', ') || 'None') +
     '. Balance updated ' +
     toISO(new Date(data.balance.asOf)) +
     '.';
@@ -88,8 +106,8 @@ export default function SharePlan() {
       <Card>
         <H2>Shared folder</H2>
         <T muted>
-          Invite your household to a dedicated OneDrive, Google Drive or iCloud Drive folder. Your drive provider syncs the files.
-          Save a new copy after edits and review incoming versions here. Changes are never merged automatically.
+          Invite your household to a dedicated OneDrive, Google Drive or iCloud Drive folder. Your drive provider syncs the
+          files. Save a new copy after edits and review incoming versions here. Changes are never merged automatically.
         </T>
         {canConnect ? (
           <>
@@ -117,7 +135,11 @@ export default function SharePlan() {
                     })
                   }
                 />
-                <Btn title="Check for updates" kind="secondary" onPress={() => run(async () => setFiles(await folder.list()))} />
+                <Btn
+                  title="Check for updates"
+                  kind="secondary"
+                  onPress={() => run(async () => setFiles(await folder.list()))}
+                />
                 {files.map((name) => (
                   <Row
                     key={name}

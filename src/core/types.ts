@@ -30,8 +30,10 @@ export interface Income {
 }
 
 export interface Bill {
+  category?: string;
   /** A card-funded charge is tracked separately from checking payments. */
   cardSource?: string;
+  cardId?: string;
   startDate?: ISODate;
   id: string;
   name: string;
@@ -61,6 +63,7 @@ export interface CreditCard {
 }
 
 export interface Loan {
+  category?: string;
   id: string;
   name: string;
   apr: number;
@@ -157,6 +160,8 @@ export interface Settings {
 export interface MirvaData {
   version: 1;
   reviewed?: boolean;
+  balanceEntered?: boolean;
+  actuals?: import('./budget').Actual[];
   accountName?: string;
   owner?: string;
   obligations?: import('./forecast').RawEvent[];

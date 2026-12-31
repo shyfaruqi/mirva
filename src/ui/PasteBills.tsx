@@ -67,7 +67,7 @@ export function PasteBills({ selector, text, onChange }: { selector: ReactNode; 
       {tooMany && <T color={C.red}>Paste up to 200 lines and 30,000 characters at a time.</T>}
       {rows.some((r) => r.item && 'cardSource' in r.item && r.item.cardSource) && (
         <T color={C.gold} size={13}>
-          Card charges are listed separately. Only planned card payments reduce checking. Update your cards after import.
+          Matching card names link automatically. Assign other charges to a card in Bills after import.
         </T>
       )}
       {rows.length > 0 && (

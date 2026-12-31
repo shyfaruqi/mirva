@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Platform, View } from 'react-native';
+import { commonCategories } from '../core/budget';
 import { newId, remove, upsert } from '../core/actions';
 import { PasteBills } from '../ui/PasteBills';
 import { DateField } from '../ui/DateField';
@@ -91,6 +92,7 @@ export default function Edit() {
     ...(existing as Bill | undefined),
     id: id ?? 'preview',
     name: v.name || 'Bill',
+    category: v.category?.trim() || undefined,
     amount: num('amount'),
     cadence: cadence(v),
     autopay: flags.autopay,
@@ -98,10 +100,12 @@ export default function Edit() {
     weekend: (existing as Bill | undefined)?.weekend ?? 'none',
     startDate: v.startDate,
     cardSource: v.cardSource?.trim() || undefined,
+    cardId: v.cardSource ? v.cardId || undefined : undefined,
   };
   const loan: Loan = {
     id: id ?? 'preview',
     name: v.name || 'Loan',
+    category: v.category?.trim() || undefined,
     apr: num('apr'),
     balance: num('balance'),
     payment: num('amount'),
@@ -251,6 +255,20 @@ export default function Edit() {
         autoFocus={!existing}
       />
 
+      {(k === 'bill' || k === 'loan') && (
+        <View style={{ gap: 8 }}>
+          <Field label="Category" {...f('category')} placeholder="Choose or type a category" />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {[
+              ...new Set([...commonCategories, ...data.bills.map((b) => b.category), ...data.loans.map((l) => l.category)]),
+            ].map((cat) =>
+              cat ? (
+                <Pill key={cat} title={cat} on={v.category === cat} onPress={() => setV((o) => ({ ...o, category: cat }))} />
+              ) : null,
+            )}
+          </View>
+        </View>
+      )}
       {k === 'bill' || k === 'income' ? (
         <>
           <Field label={k === 'income' ? 'Take-home amount' : 'Amount'} {...f('amount')} keyboard="decimal-pad" big />
@@ -278,18 +296,31 @@ export default function Edit() {
                 onChange={(source) =>
                   setV((old) => {
                     const next = { ...old };
-                    if (source === 'cash') delete next.cardSource;
-                    else next.cardSource = 'Credit';
+                    if (source === 'cash') {
+                      delete next.cardSource;
+                      delete next.cardId;
+                    } else next.cardSource = 'Credit';
                     return next;
                   })
                 }
               />
               {v.cardSource !== undefined && (
-                <Field
-                  label="Card name"
-                  {...f('cardSource')}
-                  hint="Tracked here only. Add your card payment separately to include it in checking."
-                />
+                <View style={{ gap: 8 }}>
+                  <T muted>Which card pays this bill?</T>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                    {data.cards.map((c) => (
+                      <Pill
+                        key={c.id}
+                        title={c.name}
+                        on={v.cardId === c.id}
+                        onPress={() => setV((o) => ({ ...o, cardId: c.id, cardSource: c.name }))}
+                      />
+                    ))}
+                  </View>
+                  {!v.cardId && (
+                    <Field label="Card name" {...f('cardSource')} hint="Use the same name when adding this card in Bills." />
+                  )}
+                </View>
               )}
             </>
           )}
@@ -321,14 +352,24 @@ export default function Edit() {
       {k === 'card' ? (
         <>
           <Row2>
-            <Field label="Statement balance" {...f('statement')} keyboard="decimal-pad" />
-            <Field label="Full balance" {...f('full')} keyboard="decimal-pad" />
+            <Field label="Statement balance" hint="Still due on this statement" {...f('statement')} keyboard="decimal-pad" />
+            <Field
+              label="Full balance"
+              hint="Total owed before today’s scheduled charges"
+              {...f('full')}
+              keyboard="decimal-pad"
+            />
           </Row2>
           <Row2>
             <Field label="Minimum due" {...f('minimum')} keyboard="decimal-pad" />
             <Field label="Due day of month" {...f('dueDay')} keyboard="number-pad" />
           </Row2>
-          <Field label="Interest rate (APR %)" {...f('apr')} keyboard="decimal-pad" />
+          <Field
+            label="Interest rate (APR %)"
+            hint="Optional. Leave blank to estimate without interest."
+            {...f('apr')}
+            keyboard="decimal-pad"
+          />
           <T muted size={13}>
             Your plan each month
           </T>
@@ -547,7 +588,7 @@ function toForm(k: Kind, e: unknown, todayISO: string): Record<string, string> {
       plan: 'statement',
     };
   const any = e as Record<string, never>;
-  const out: Record<string, string> = { name: any.name ?? '' };
+  const out: Record<string, string> = { name: any.name ?? '', category: any.category ?? '' };
   if (k === 'bill' || k === 'income') {
     const x = e as Bill | Income;
     out.anchor = occurrences(x.cadence, todayISO, addDays(todayISO, 370))[0] ?? todayISO;
@@ -555,7 +596,10 @@ function toForm(k: Kind, e: unknown, todayISO: string): Record<string, string> {
       out.startDate = x.startDate;
       if (x.startDate > todayISO) out.anchor = x.startDate;
     }
-    if ('cardSource' in x && x.cardSource) out.cardSource = x.cardSource;
+    if ('cardSource' in x && x.cardSource) {
+      out.cardSource = x.cardSource;
+      out.cardId = x.cardId ?? '';
+    }
     out.amount = s(x.amount);
     out.cadence = x.cadence.kind;
     if (x.cadence.kind === 'monthly') out.day = s(x.cadence.day);
