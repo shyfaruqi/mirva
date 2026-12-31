@@ -212,7 +212,7 @@ export default function Edit() {
         options={[
           { value: 'bill', label: 'Bill' },
           { value: 'loan', label: 'Loan' },
-          ...(adding ? [{ value: 'paste' as const, label: 'Paste list' }] : []),
+          ...(adding ? [{ value: 'paste' as const, label: 'Import' }] : []),
         ]}
       />
     ) : null;

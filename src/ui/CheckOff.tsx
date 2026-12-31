@@ -11,8 +11,8 @@ import { useStore } from '../state/store';
 import { Btn, Field, Pill, Row, T } from './kit';
 import { C, money, parseMoney } from './theme';
 
-// One reversible checkoff, only until the next change. No bank history.
-const previous = new WeakMap<MirvaData, { before: MirvaData; label: string; pending?: boolean }>();
+// Pending transfers have no checked row. Allow reversing one until the next change.
+const previous = new WeakMap<MirvaData, { before: MirvaData; label: string }>();
 export function useCheckOff() {
   const { update } = useStore();
   return (e: ForecastEvent, amount = Math.abs(e.amount), settled = false, cleared = true) =>
@@ -36,11 +36,11 @@ export function useCheckOff() {
         label: e.label,
       });
       previous.delete(d);
-      previous.set(next, {
-        before: d,
-        pending: !cleared,
-        label: e.label + ' · ' + money(Math.sign(e.amount) * amount, { sign: true }),
-      });
+      if (!cleared)
+        previous.set(next, {
+          before: d,
+          label: e.label + ' · ' + money(Math.sign(e.amount) * amount, { sign: true }),
+        });
       return next;
     });
 }
@@ -51,7 +51,7 @@ export function UndoCheck() {
   return (
     <Row
       label={undo.label}
-      sub={undo.pending ? 'Waiting for bank' : 'Included in checking'}
+      sub="Waiting for bank"
       right={<Pill title="Undo" onPress={() => update((d) => (d === data ? undo.before : d))} />}
       last
     />
@@ -203,7 +203,8 @@ export function BillDue({ event: e, when }: { event: ChecklistRow; when: string 
       <Row
         compact
         label={e.label}
-        sub={when + (e.included ? ' · In balance' : '')}
+        struck={e.included}
+        sub={when}
         left={<CheckOff event={e} />}
         right={
           <Pressable
@@ -212,7 +213,12 @@ export function BillDue({ event: e, when }: { event: ChecklistRow; when: string 
             accessibilityLabel={'Change payment for ' + e.label}
             onPress={() => setEditing(!editing)}
           >
-            <T size={14} weight="semibold" color={e.included ? C.muted : e.amount > 0 ? C.green : e.overdue ? C.red : C.text}>
+            <T
+              style={e.included ? { textDecorationLine: 'line-through' } : undefined}
+              size={14}
+              weight="semibold"
+              color={e.included ? C.muted : e.amount > 0 ? C.green : e.overdue ? C.red : C.text}
+            >
               {money(e.amount, { sign: true })}
             </T>
           </Pressable>

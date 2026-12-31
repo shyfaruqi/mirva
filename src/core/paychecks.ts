@@ -21,17 +21,24 @@ export function balanceChecklist(data: MirvaData, f: Forecast) {
   // In arrived-only mode deposits still need a checkbox, without adding forecast cash.
   for (const e of upcomingChecks(data, f.today))
     if (e.date <= through && !rows.has(e.key)) rows.set(e.key, { ...e, balanceAfter: 0 });
+  for (const e of recentlyChecked(data, f)) if (!rows.has(e.key)) rows.set(e.key, e);
+  return [...rows.values()].sort((a, b) => a.date.localeCompare(b.date) || Math.sign(b.amount) - Math.sign(a.amount));
+}
+
+export function recentlyChecked(data: MirvaData, f: Forecast) {
+  const from = addDays(f.today, 1 - (data.settings.checkedDays ?? 10));
+  const rows = new Map<string, ChecklistRow>();
   const obligations = new Map(data.obligations?.map((e) => [e.key, e]));
+  const confirmed = new Set<string>();
+  const pending = new Set<string>();
+  for (const p of data.payments) {
+    const key = paymentKey(p.targetType, p.targetId, p.dueDate);
+    if (!p.cleared) pending.add(key);
+    else if (p.paidOn >= from && p.paidOn <= f.today) confirmed.add(key);
+  }
   for (const a of data.actuals ?? []) {
     const e = obligations.get(a.key);
-    if (!e || e.date > through || rows.has(e.key)) continue;
-    const payments = data.payments.filter((p) => paymentKey(p.targetType, p.targetId, p.dueDate) === a.key);
-    if (
-      !payments.length ||
-      payments.some((p) => !p.cleared) ||
-      (e.date < f.today && !payments.some((p) => p.paidOn === f.today))
-    )
-      continue;
+    if (!e || !confirmed.has(a.key) || pending.has(a.key)) continue;
     rows.set(e.key, { ...e, balanceAfter: 0, amount: e.amount > 0 ? a.amount : -a.amount, included: true });
   }
   return [...rows.values()].sort((a, b) => a.date.localeCompare(b.date) || Math.sign(b.amount) - Math.sign(a.amount));

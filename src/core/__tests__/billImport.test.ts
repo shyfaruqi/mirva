@@ -1,6 +1,7 @@
 import { it, expect } from 'vitest';
 import { reviewBills, importBills } from '../billImport';
 import { buildForecast } from '../forecast';
+import { detectTable, mappingIssue } from '../importTable';
 import { schema } from '../schema';
 import { emptyData } from '../types';
 
@@ -59,4 +60,47 @@ it('leaves incomplete and invalid rows out', () => {
   expect(rows).toHaveLength(9);
   expect(rows.every((r) => r.issue)).toBe(true);
   expect(importBills(d, rows)).toEqual(d);
+});
+it('maps reordered CSV, currencies, escaped quotes and categories', () => {
+  const rows = reviewBills(
+    'Due_Date,Monthly Cost,Vendor,Category,Amount type\r\n15th,"$1,234.50","Power, ""North""",Utilities,estimate',
+    emptyData(),
+    today,
+  );
+  expect(rows[0].item).toMatchObject({
+    name: 'Power, "North"',
+    amount: 1234.5,
+    category: 'Utilities',
+    estimate: true,
+    cadence: { kind: 'monthly', day: 15 },
+  });
+});
+it('requires ambiguous headings to be mapped, including headerless files', () => {
+  const d = emptyData();
+  const input = 'Store;Amt;Price;Due\nShop;22;10;19';
+  expect(mappingIssue(detectTable(input)!.mapping)).toBeTruthy();
+  expect(reviewBills(input, d, today)[0].issue).toBeTruthy();
+  const manual = { kind: 'bill' as const, header: true, columns: ['name', 'ignore', 'amount', 'day'] as const };
+  expect(reviewBills(input, d, today, { ...manual, columns: [...manual.columns] })[0].item).toMatchObject({
+    name: 'Shop',
+    amount: 10,
+  });
+  expect(
+    reviewBills('15|Rent|1300', d, today, { kind: 'bill', header: false, columns: ['day', 'name', 'amount'] })[0].item,
+  ).toMatchObject({ name: 'Rent', amount: 1300 });
+});
+it('imports pay schedules and cards and links a matching charge', () => {
+  const d = emptyData();
+  const pay = reviewBills('Pay Date;Employer;Net Pay;Frequency\n2028-02-03;Work;2200;Every 2 weeks', d, today);
+  const cards = reviewBills('Card,Due Day,Current Balance,Minimum payment,APR\nBlue,7,500,35,17.99%', d, today);
+  const charges = reviewBills('Name,Amount,Due,Paid from\nMovie,15,6,Blue', d, today);
+  const saved = schema.parse(importBills(d, [...charges, ...cards, ...pay]));
+  expect(saved.incomes[0]).toMatchObject({ cadence: { kind: 'biweekly', anchor: '2028-02-03' }, amount: 2200 });
+  expect(saved.cards[0]).toMatchObject({ name: 'Blue', minimum: 35, apr: 17.99, fullBalance: 500 });
+  expect(saved.bills[0].cardId).toBe(saved.cards[0].id);
+});
+it('rejects invalid quotes, dates and conflicting totals', () => {
+  for (const text of ['Name,Due,Cost\nA,5,"1,000', 'Bill,Date,Amt\nGas,2028-02-31,50', 'Bill,Day,Cash,Amount\nHeat,5,21,31']) {
+    expect(reviewBills(text, emptyData(), today)[0].issue).toBeTruthy();
+  }
 });

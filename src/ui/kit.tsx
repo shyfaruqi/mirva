@@ -138,6 +138,7 @@ export function T({
 
 /** A list row: label and sub-line on the left, amount on the right. */
 export function Row({
+  struck = false,
   compact = false,
   label,
   sub,
@@ -149,6 +150,7 @@ export function Row({
   right,
   accessibilityLabel,
 }: {
+  struck?: boolean;
   compact?: boolean;
   label: string;
   sub?: string;
@@ -164,7 +166,12 @@ export function Row({
     <View style={[s.row, compact && { paddingVertical: 3, gap: 8 }, !last && s.rowLine]}>
       {left}
       <View style={{ flex: 1, minWidth: 0, gap: compact ? 0 : 2 }}>
-        <T size={compact ? 14 : 15} weight="medium">
+        <T
+          muted={struck}
+          style={struck ? { textDecorationLine: 'line-through' } : undefined}
+          size={compact ? 14 : 15}
+          weight="medium"
+        >
           {label}
         </T>
         {sub ? (

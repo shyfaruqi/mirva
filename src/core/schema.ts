@@ -142,6 +142,7 @@ export const schema: z.ZodType<MirvaData> = z.object({
   ),
   settings: z.object({
     safetyFloor: positive,
+    checkedDays: z.int().min(1).max(30).optional(),
     horizonDays: z.int().min(1).max(366),
     groupBy: z.enum(['half', 'month', 'paycheck']),
     splitDay: z.int().min(1).max(27),

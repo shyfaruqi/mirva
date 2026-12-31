@@ -147,6 +147,7 @@ export interface Settings {
   priority?: string[];
   notifications?: boolean;
   safetyFloor: number;
+  checkedDays?: number;
   horizonDays: number;
   groupBy: GroupBy;
   splitDay: number;
@@ -181,6 +182,7 @@ export interface MirvaData {
 
 export const defaultSettings: Settings = {
   safetyFloor: 500,
+  checkedDays: 10,
   horizonDays: 60,
   groupBy: 'paycheck',
   splitDay: 15,

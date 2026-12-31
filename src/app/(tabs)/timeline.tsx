@@ -1,4 +1,5 @@
-import { CheckOff, UndoCheck, ActualEntry } from '../../ui/CheckOff';
+import { recentlyChecked, type ChecklistRow } from '../../core/paychecks';
+import { CheckOff, UndoCheck, ActualEntry, BillDue } from '../../ui/CheckOff';
 import { useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { addDays, daysInMonth, dayName, fmtDay, fromISO, monthName } from '../../core/dates';
@@ -18,7 +19,11 @@ export default function Timeline() {
   const [choice, setSelected] = useState(f.today);
   const day = f.daily.find((d) => d.date === choice) ?? f.daily[0];
   const selected = day.date;
-  const events = mode === 'month' ? f.events.filter((e) => e.date === selected) : f.events;
+  const visible: ChecklistRow[] = [
+    ...f.events,
+    ...recentlyChecked(data, f).filter((e) => !f.events.some((x) => x.key === e.key)),
+  ].sort((a, b) => a.date.localeCompare(b.date));
+  const events = mode === 'month' ? visible.filter((e) => e.date === selected) : visible;
   const months = [...new Set(f.daily.map((d) => d.date.slice(0, 7)))];
   const month = selected.slice(0, 7);
   const index = months.indexOf(month);
@@ -26,8 +31,8 @@ export default function Timeline() {
   const start = fromISO(first);
   const length = daysInMonth(start.getFullYear(), start.getMonth());
   const byDate = new Map(f.daily.map((d) => [d.date, d]));
-  const credits = new Set(f.events.filter((e) => e.amount > 0).map((e) => e.date));
-  const debits = new Set(f.events.filter((e) => e.amount < 0).map((e) => e.date));
+  const credits = new Set(visible.filter((e) => e.amount > 0).map((e) => e.date));
+  const debits = new Set(visible.filter((e) => e.amount < 0).map((e) => e.date));
   const calendar = (
     <Card pad={12}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -244,6 +249,13 @@ export default function Timeline() {
                   </T>
                 ) : null;
 
+              if (e.included)
+                return (
+                  <View key={e.key}>
+                    {header}
+                    <BillDue event={e} when={fmtDay(e.date)} />
+                  </View>
+                );
               const low = e.date === f.lowest.date && e.balanceAfter === f.lowest.amount;
               return (
                 <View key={e.key}>

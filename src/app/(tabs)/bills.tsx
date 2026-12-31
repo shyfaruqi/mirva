@@ -42,7 +42,7 @@ export default function Bills() {
             <Btn
               style={{ flex: 1 }}
               kind="secondary"
-              title="Paste bills"
+              title="Import"
               onPress={() => router.push({ pathname: '/edit', params: { kind: 'bill', paste: '1' } })}
             />
           </View>

@@ -96,6 +96,20 @@ export default function Settings() {
           />
         </View>
         <Row
+          label="Keep checked items"
+          sub="After you check them off"
+          right={
+            <Stepper
+              value={s.checkedDays ?? 10}
+              min={1}
+              max={30}
+              step={1}
+              suffix={(s.checkedDays ?? 10) === 1 ? ' day' : ' days'}
+              onChange={(v) => set({ checkedDays: v })}
+            />
+          }
+        />
+        <Row
           label="Look ahead"
           sub="How far the forecast runs"
           right={
