@@ -29,8 +29,17 @@ export default function QuickAdd() {
     router.back();
   };
   return (
-    <Screen back="Discard" title="Try a purchase" footer={<Btn title="Add to plan" onPress={save} disabled={!preview} />}>
-      <T muted>Preview only. Nothing changes until you add this to your plan.</T>
+    <Screen
+      back="Discard"
+      title={dir === 'out' ? 'Can I afford it?' : 'Preview a deposit'}
+      footer={<Btn title="Add to plan" onPress={save} disabled={!preview} />}
+    >
+      <T muted>
+        {dir === 'out'
+          ? 'Enter a cost and date to see if your balance would stay above your buffer after bills.'
+          : 'See how a deposit would change your forecast.'}{' '}
+        Nothing is saved until you choose “Add to plan”.
+      </T>
       <Segmented
         label="Direction"
         value={dir}
@@ -44,9 +53,14 @@ export default function QuickAdd() {
       <DateField label="When?" min={todayISO} max={max} value={date} onChange={setDate} />
       {preview && (
         <Card>
-          <H2>{preview.shortfall ? 'Below your buffer' : 'Available after this change'}</H2>
+          <H2>{preview.shortfall ? 'Short of your buffer by' : 'Available to spend today'}</H2>
           <T size={34} weight="bold" color={preview.shortfall ? C.red : C.green}>
             {money(preview.shortfall?.amount ?? preview.safeToUse)}
+          </T>
+          <T muted size={13}>
+            {preview.shortfall
+              ? 'Your balance would fall below your buffer on ' + fmtDay(preview.shortfall.date) + '.'
+              : 'Your plan stays at or above your buffer through ' + fmtDay(max) + '.'}
           </T>
           <BalanceChart f={preview} baseline={forecast} height={160} />
           <T muted size={13}>

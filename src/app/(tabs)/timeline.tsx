@@ -1,117 +1,191 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
-import { dayName, fmtDay, fmtMonthYear, fromISO, monthName } from '../../core/dates';
+import { Platform, Pressable, View } from 'react-native';
+import { addDays, daysInMonth, dayName, fmtDay, fromISO, monthName } from '../../core/dates';
 import type { Period } from '../../core/forecast';
 import { useStore } from '../../state/store';
 import { BalanceChart, ChartLegend } from '../../ui/BalanceChart';
-import { Card, Chip, H2, Row, Pill, Screen, Segmented, T } from '../../ui/kit';
+import { Card, Chip, H2, Row, Pill, Screen, Segmented, T, useWide } from '../../ui/kit';
 import { C, money } from '../../ui/theme';
 
 export default function Timeline() {
   const { forecast: f, data, update } = useStore();
   const max = Math.max(1, ...f.periods.map((p) => Math.max(p.moneyIn, p.moneyOut)));
 
-  const [mode, setMode] = useState<'period' | 'month' | 'list'>('period');
-  const [selected, setSelected] = useState(f.today);
+  const wide = useWide();
+  const [mode, setMode] = useState<'period' | 'month' | 'list'>('month');
+  const [choice, setSelected] = useState(f.today);
+  const day = f.daily.find((d) => d.date === choice) ?? f.daily[0];
+  const selected = day.date;
   const events = mode === 'month' ? f.events.filter((e) => e.date === selected) : f.events;
-  const day = f.daily.find((d) => d.date === selected);
   const months = [...new Set(f.daily.map((d) => d.date.slice(0, 7)))];
+  const month = selected.slice(0, 7);
+  const index = months.indexOf(month);
+  const first = month + '-01';
+  const start = fromISO(first);
+  const length = daysInMonth(start.getFullYear(), start.getMonth());
+  const byDate = new Map(f.daily.map((d) => [d.date, d]));
+  const credits = new Set(f.events.filter((e) => e.amount > 0).map((e) => e.date));
+  const debits = new Set(f.events.filter((e) => e.amount < 0).map((e) => e.date));
+  const calendar = (
+    <Card pad={12}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        {[-1, 0, 1].map((offset) =>
+          offset === 0 ? (
+            <Pressable
+              key="today"
+              accessibilityRole="button"
+              accessibilityLabel="Jump to today"
+              onPress={() => setSelected(f.today)}
+            >
+              <T weight="semibold" size={18}>
+                {start.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+              </T>
+              <T size={12} color={C.gold} style={{ textAlign: 'center' }}>
+                Go to today
+              </T>
+            </Pressable>
+          ) : (
+            <Pressable
+              key={offset}
+              accessibilityRole="button"
+              disabled={!months[index + offset]}
+              accessibilityLabel={offset < 0 ? 'Previous month' : 'Next month'}
+              onPress={() => setSelected(months[index + offset] + '-01')}
+              style={{
+                width: 44,
+                height: 44,
+                alignItems: 'center',
+                justifyContent: 'center',
+                opacity: months[index + offset] ? 1 : 0.25,
+              }}
+            >
+              <T size={26} color={C.gold}>
+                {offset < 0 ? '‹' : '›'}
+              </T>
+            </Pressable>
+          ),
+        )}
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 10 }}>
+        {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => (
+          <T key={d} muted size={12} style={{ width: '14.28%', textAlign: 'center', paddingBottom: 8 }}>
+            {d}
+          </T>
+        ))}
+        {Array.from({ length: start.getDay() }, (_, i) => (
+          <View key={i} style={{ width: '14.28%' }} />
+        ))}
+        {Array.from({ length }, (_, i) => {
+          const date = addDays(first, i);
+          const d = byDate.get(date);
+          const active = date === selected;
+          const incoming = credits.has(date),
+            outgoing = debits.has(date);
+          return (
+            <Pressable
+              key={date}
+              disabled={!d}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active, disabled: !d }}
+              accessibilityLabel={
+                fmtDay(date) +
+                (d
+                  ? ' closes ' + money(d.balance) + (incoming ? ', income' : '') + (outgoing ? ', payments' : '')
+                  : ', outside forecast')
+              }
+              onPress={() => setSelected(date)}
+              style={{
+                width: '14.28%',
+                minHeight: wide ? 66 : 46,
+                alignItems: 'center',
+                justifyContent: 'center',
+                opacity: d ? 1 : 0.33,
+                borderRadius: 9,
+                borderWidth: 1,
+                borderColor: active ? C.gold : C.surface,
+                backgroundColor: active ? C.goldSoft : C.surface,
+              }}
+            >
+              <T
+                weight={date === f.today || active ? 'bold' : 'regular'}
+                color={d && d.low < f.floor ? C.red : date === f.today ? C.gold : C.text}
+              >
+                {i + 1}
+              </T>
+              <View style={{ flexDirection: 'row', gap: 3, height: 10, alignItems: 'center' }}>
+                {incoming && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: C.green }} />}
+                {outgoing && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: C.gold }} />}
+              </View>
+              {wide && d && (
+                <T muted size={11} numberOfLines={1}>
+                  {money(Math.round(d.balance))}
+                </T>
+              )}
+            </Pressable>
+          );
+        })}
+      </View>
+      <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap', marginTop: 10 }}>
+        <T color={C.green} size={12}>
+          ● Money in
+        </T>
+        <T color={C.gold} size={12}>
+          ● Payments
+        </T>
+        <T color={C.red} size={12}>
+          Below buffer
+        </T>
+      </View>
+      <T muted size={12} style={{ marginTop: 6 }}>
+        Choose a date to see activity. Dimmed days are outside your {f.daily.length}-day forecast.
+      </T>
+    </Card>
+  );
   return (
     <Screen title="Calendar" maxWidth={960}>
-      <Card pad={14}>
-        <H2>{`Balance, next ${data.settings.horizonDays} days`}</H2>
-        <T muted size={13}>
-          Tap the graph to inspect a day. Changing the range updates your plan’s forecast.
-        </T>
-        <View style={{ marginTop: 10 }}>
-          <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-            {[30, 60, 90, 120].map((n) => (
-              <Pill
-                key={n}
-                title={n + 'd'}
-                on={data.settings.horizonDays === n}
-                onPress={() => {
-                  setSelected(f.today);
-                  update((d) => ({ ...d, settings: { ...d.settings, horizonDays: n } }));
-                }}
-              />
-            ))}
-          </View>
-          <BalanceChart
-            f={f}
-            selected={selected}
-            onSelect={(date) => {
-              setSelected(date);
-              setMode('month');
-            }}
-          />
-          {day && (
-            <T size={13} color={C.gold}>
-              {fmtDay(day.date) + ' · Low ' + money(day.low) + ' · Close ' + money(day.balance)}
-            </T>
-          )}
-        </View>
-        <ChartLegend f={f} />
-      </Card>
-
       <Segmented
         label="View"
         value={mode}
         onChange={setMode}
         options={[
-          { value: 'period', label: 'Periods' },
           { value: 'month', label: 'Calendar' },
           { value: 'list', label: 'List' },
+          { value: 'period', label: 'Forecast' },
         ]}
       />
-      {mode === 'month' && (
-        <>
-          <T muted>
-            Choose a date to see transactions. Red indicates a dip below your buffer, even if the closing balance recovers.
+      {mode === 'period' && (
+        <Card pad={14}>
+          <H2>{`Balance, next ${data.settings.horizonDays} days`}</H2>
+          <T muted size={13}>
+            {Platform.OS === 'web' ? 'Hover for details or click to select a day.' : 'Tap the graph to inspect a day.'} Same-day
+            income is counted before bills.
           </T>
-          {months.map((month) => {
-            const days = f.daily.filter((d) => d.date.startsWith(month));
-            return (
-              <Card key={month} pad={10}>
-                <H2>{fmtMonthYear(days[0].date)}</H2>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-                  {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => (
-                    <View key={d} style={{ width: '14.28%' }}>
-                      <T muted style={{ textAlign: 'center' }}>
-                        {d}
-                      </T>
-                    </View>
-                  ))}
-                  {Array.from({ length: fromISO(days[0].date).getDay() }, (_, i) => (
-                    <View key={i} style={{ width: '14.28%' }} />
-                  ))}
-                  {days.map((d) => (
-                    <Pressable
-                      key={d.date}
-                      accessibilityRole="button"
-                      accessibilityLabel={fmtDay(d.date) + ' closes ' + money(d.balance) + ' low ' + money(d.low)}
-                      onPress={() => setSelected(d.date)}
-                      style={{
-                        width: '14.28%',
-                        alignItems: 'center',
-                        paddingVertical: 9,
-                        borderRadius: 8,
-                        backgroundColor: selected === d.date ? C.goldSoft : undefined,
-                      }}
-                    >
-                      <T color={d.low < f.floor ? C.red : C.text}>{fromISO(d.date).getDate()}</T>
-                      <T size={10} color={d.low < f.floor ? C.red : C.muted}>
-                        {Math.abs(d.balance) >= 1000 ? (d.balance / 1000).toFixed(1) + 'k' : Math.round(d.balance)}
-                      </T>
-                    </Pressable>
-                  ))}
-                </View>
-              </Card>
-            );
-          })}
-          {day && <T>{fmtDay(day.date) + ' · Close ' + money(day.balance) + ' · Low ' + money(day.low)}</T>}
-        </>
+          <View style={{ marginTop: 10 }}>
+            <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+              {[30, 60, 90, 120].map((n) => (
+                <Pill
+                  key={n}
+                  title={n + 'd'}
+                  on={data.settings.horizonDays === n}
+                  onPress={() => {
+                    setSelected(f.today);
+                    update((d) => ({ ...d, settings: { ...d.settings, horizonDays: n } }));
+                  }}
+                />
+              ))}
+            </View>
+            <BalanceChart
+              f={f}
+              selected={selected}
+              onSelect={(date) => {
+                setSelected(date);
+                setMode('month');
+              }}
+            />
+          </View>
+          <ChartLegend f={f} />
+        </Card>
       )}
       {mode === 'period' && (
         <>
@@ -130,73 +204,104 @@ export default function Timeline() {
           ))}
         </>
       )}
-      <H2>{mode === 'month' ? fmtDay(selected) : 'Transactions'}</H2>
-      <Card pad={14}>
-        {events.length === 0 ? <T muted>Nothing scheduled yet. Add paychecks and bills to see your timeline.</T> : null}
-        {events.map((e, i) => {
-          const m = fromISO(e.date).getMonth();
-          const header =
-            i === 0 || m !== fromISO(events[i - 1].date).getMonth() ? (
-              <T key={`m${e.key}`} muted size={13} weight="semibold" style={{ letterSpacing: 0.8, paddingTop: i ? 14 : 0 }}>
-                {monthName(m).toUpperCase()}
-              </T>
-            ) : null;
-
-          const low = e.date === f.lowest.date && e.balanceAfter === f.lowest.amount;
-          return (
-            <View key={e.key}>
-              {header}
-              <View
-                style={
-                  low
-                    ? {
-                        borderWidth: 1,
-                        borderColor: C.gold,
-                        borderRadius: 10,
-                        paddingHorizontal: 8,
-                        marginHorizontal: -8,
-                        backgroundColor: C.goldSoft,
-                      }
-                    : undefined
-                }
-              >
-                <Row
-                  label={e.label}
-                  sub={`${low ? 'Lowest point · ' : ''}${e.sub}${e.estimate ? ' · estimate' : ''}`}
-                  onPress={
-                    e.type !== 'spending' && e.amount < 0
-                      ? () =>
-                          router.push({ pathname: e.type === 'card' ? '/card-payment' : '/mark-paid', params: { key: e.key } })
-                      : undefined
-                  }
-                  left={
-                    <View style={{ width: 40, alignItems: 'center' }}>
-                      <T muted size={11}>
-                        {dayName(e.date).toUpperCase()}
-                      </T>
-                      <T weight="semibold" size={16}>
-                        {String(fromISO(e.date).getDate())}
-                      </T>
-                    </View>
-                  }
-                  right={
-                    <View style={{ alignItems: 'flex-end' }}>
-                      <T weight="semibold" color={e.amount > 0 ? C.green : e.overdue ? C.red : C.text}>
-                        {money(e.amount, { sign: true })}
-                      </T>
-                      <T muted size={12}>
-                        {money(e.balanceAfter)}
-                      </T>
-                    </View>
-                  }
-                  last={i === f.events.length - 1}
-                  accessibilityLabel={`${fmtDay(e.date)}, ${e.label}, ${money(e.amount, { sign: true })}, balance after ${money(e.balanceAfter)}`}
-                />
+      <View style={{ flexDirection: wide && mode === 'month' ? 'row' : 'column', gap: 14, alignItems: 'stretch' }}>
+        {mode === 'month' && <View style={wide ? { flex: 1.5 } : undefined}>{calendar}</View>}
+        <View style={wide && mode === 'month' ? { flex: 1 } : undefined}>
+          <Card pad={14}>
+            <H2>{mode === 'month' ? fmtDay(selected) : 'Upcoming transactions'}</H2>
+            {mode === 'month' && (
+              <View style={{ marginVertical: 10 }}>
+                <T muted size={13}>
+                  Projected end of day
+                </T>
+                <T weight="bold" size={26} color={day.balance < f.floor ? C.red : C.text}>
+                  {money(day.balance)}
+                </T>
+                <T muted size={13}>
+                  Low {money(day.low)} · Buffer {money(f.floor)}
+                </T>
               </View>
-            </View>
-          );
-        })}
-      </Card>
+            )}
+            {events.length === 0 ? (
+              <T muted>
+                {mode === 'month'
+                  ? 'No payments or income scheduled for this day.'
+                  : 'Nothing scheduled yet. Add bills or income to get started.'}
+              </T>
+            ) : (
+              <T muted size={12}>
+                Each amount shows the balance after it posts.
+              </T>
+            )}
+            {events.map((e, i) => {
+              const m = fromISO(e.date).getMonth();
+              const header =
+                mode !== 'month' && (i === 0 || m !== fromISO(events[i - 1].date).getMonth()) ? (
+                  <T key={`m${e.key}`} muted size={13} weight="semibold" style={{ letterSpacing: 0.8, paddingTop: i ? 14 : 0 }}>
+                    {monthName(m).toUpperCase()}
+                  </T>
+                ) : null;
+
+              const low = e.date === f.lowest.date && e.balanceAfter === f.lowest.amount;
+              return (
+                <View key={e.key}>
+                  {header}
+                  <View
+                    style={
+                      low
+                        ? {
+                            borderWidth: 1,
+                            borderColor: C.gold,
+                            borderRadius: 10,
+                            paddingHorizontal: 8,
+                            marginHorizontal: -8,
+                            backgroundColor: C.goldSoft,
+                          }
+                        : undefined
+                    }
+                  >
+                    <Row
+                      label={e.label}
+                      sub={`${low ? 'Lowest point · ' : ''}${e.sub}${e.estimate ? ' · estimate' : ''}`}
+                      onPress={
+                        e.type !== 'spending' && e.amount < 0
+                          ? () =>
+                              router.push({
+                                pathname: e.type === 'card' ? '/card-payment' : '/mark-paid',
+                                params: { key: e.key },
+                              })
+                          : undefined
+                      }
+                      left={
+                        <View style={{ width: 40, alignItems: 'center' }}>
+                          <T muted size={11}>
+                            {dayName(e.date).toUpperCase()}
+                          </T>
+                          <T weight="semibold" size={16}>
+                            {String(fromISO(e.date).getDate())}
+                          </T>
+                        </View>
+                      }
+                      right={
+                        <View style={{ alignItems: 'flex-end' }}>
+                          <T weight="semibold" color={e.amount > 0 ? C.green : e.overdue ? C.red : C.text}>
+                            {money(e.amount, { sign: true })}
+                          </T>
+                          <T muted size={12}>
+                            {money(e.balanceAfter)}
+                          </T>
+                        </View>
+                      }
+                      last={i === events.length - 1}
+                      accessibilityLabel={`${fmtDay(e.date)}, ${e.label}, ${money(e.amount, { sign: true })}, balance after ${money(e.balanceAfter)}`}
+                    />
+                  </View>
+                </View>
+              );
+            })}
+          </Card>
+        </View>
+      </View>
     </Screen>
   );
 }

@@ -1,5 +1,5 @@
 import { cents, dollars, total } from './money';
-import { addMonths, type ISODate } from './dates';
+import { addDays, addMonths, type ISODate } from './dates';
 import { nextDueDate, plannedCardPayment } from './forecast';
 import type { MirvaData, Loan } from './types';
 
@@ -140,7 +140,8 @@ export function payoffMonths(balance: number, apr: number, payment: number): num
 }
 
 export function loanEndDate(l: Loan, todayISO: ISODate): ISODate {
-  return addMonths(nextDueDate(l.dueDay, todayISO), Math.max(0, l.paymentsLeft - 1));
+  const from = l.countedThrough && l.countedThrough >= todayISO ? addDays(l.countedThrough, 1) : todayISO;
+  return addMonths(nextDueDate(l.dueDay, from), Math.max(0, l.paymentsLeft - 1));
 }
 
 function money(n: number) {

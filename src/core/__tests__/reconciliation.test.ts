@@ -77,13 +77,43 @@ it('preserves a statement amount after partial payment', () => {
   });
   expect(buildForecast(markPaid(d, { ...payment, targetType: 'card' }), day).events[0].amount).toBe(-300);
 });
-it('shows the low before same-day deposit and reserves the withdrawal', () => {
+it('applies a same-day deposit first without increasing cash available now', () => {
   const d = plan();
   d.oneTimes.push({ id: 'x', name: 'Due', amount: -400, date: day });
   d.incomes.push({ id: 'pay', name: 'Pay', amount: 500, cadence: { kind: 'once', date: day }, changes: [], weekend: 'none' });
   const f = buildForecast(d, day);
   expect(f.keepItems).toHaveLength(1);
-  expect(f.daily[0]).toMatchObject({ balance: 2100, low: 1600 });
+  expect(f.events.map((e) => e.balanceAfter)).toEqual([2500, 2100]);
+  expect(f.daily[0]).toMatchObject({ balance: 2100, low: 2000 });
+  expect(f.safeToUse).toBe(2000 - d.settings.safetyFloor);
+});
+it('uses payday on the first for bills, preserving real shortfalls and the arrived-only setting', () => {
+  const d = plan();
+  d.settings.safetyFloor = 500;
+  d.incomes.push({
+    id: 'salary',
+    name: 'Salary',
+    amount: 1500,
+    cadence: { kind: 'monthly', day: 1 },
+    weekend: 'none',
+    changes: [],
+  });
+  d.bills.push({
+    id: 'rent',
+    name: 'Rent',
+    amount: 2100,
+    cadence: { kind: 'monthly', day: 1 },
+    weekend: 'none',
+    autopay: true,
+    estimate: false,
+  });
+  d.settings.horizonDays = 30;
+  const f = buildForecast(d, day);
+  expect(f.daily[1]).toEqual({ date: '2028-03-01', low: 1400, balance: 1400 });
+  expect(f.safeToUse).toBe(900);
+  expect(f.shortfall).toBeNull();
+  d.settings.countPaychecks = 'arrived';
+  expect(buildForecast(d, day).shortfall).toEqual({ date: '2028-03-01', amount: 600 });
 });
 it('includes final loan debit after rolling forward', () => {
   const d = plan();
