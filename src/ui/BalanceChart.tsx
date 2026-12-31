@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 import { fmtShort } from '../core/dates';
 import type { Forecast } from '../core/forecast';
@@ -40,7 +40,13 @@ export function BalanceChart({
     path += (i === 0 ? 'M' + x(0) + ' ' + y(f.start) : ' H' + x(i)) + ' V' + y(p.low) + ' V' + y(p.balance);
   });
   const area = `${path} V${y(Math.max(0, ymin))} H${x(0)} Z`;
+  const [hover, setHover] = useState<number | null>(null);
+  const hovered = hover === null ? undefined : pts[hover];
+  const movements = hovered ? f.events.filter((e) => e.date === hovered.date) : [];
+  const tooltipWidth = Math.min(252, w);
   const cursor = pts.findIndex((p) => p.date === selected);
+  const indexAt = (position: number) =>
+    Math.round(Math.max(0, Math.min(1, (position - pl) / (w - pl - pr))) * (pts.length - 1));
   const lowIdx = pts.findIndex((p) => p.date === f.lowest.date);
   const paydays = f.events
     .filter((e) => e.type === 'income')
@@ -54,6 +60,17 @@ export function BalanceChart({
       accessible={!onSelect}
       accessibilityRole="image"
       accessibilityLabel={label}
+      onPointerMove={
+        Platform.OS === 'web'
+          ? (e) => {
+              if (e.nativeEvent.pointerType === 'touch' || w <= pl + pr) return;
+              if (typeof e.currentTarget === 'number') return;
+              const bounds = e.currentTarget.getBoundingClientRect();
+              setHover(indexAt(e.nativeEvent.clientX - bounds.left));
+            }
+          : undefined
+      }
+      onPointerLeave={Platform.OS === 'web' ? () => setHover(null) : undefined}
       style={{ height }}
     >
       {w > 0 && pts.length > 1 ? (
@@ -99,7 +116,15 @@ export function BalanceChart({
           {[...new Set(paydays)].map((i) => (
             <Circle key={`p${i}`} cx={x(i)} cy={y(pts[i].balance)} r={3} fill={C.green} />
           ))}
-          {cursor >= 0 && <Line x1={x(cursor)} x2={x(cursor)} y1={pt} y2={height - pb} stroke={C.gold} strokeDasharray="3 4" />}
+          {cursor >= 0 && !hovered && (
+            <Line x1={x(cursor)} x2={x(cursor)} y1={pt} y2={height - pb} stroke={C.gold} strokeDasharray="3 4" />
+          )}
+          {hovered && hover !== null && (
+            <>
+              <Line x1={x(hover)} x2={x(hover)} y1={pt} y2={height - pb} stroke={C.gold} strokeDasharray="3 4" />
+              <Circle cx={x(hover)} cy={y(hovered.balance)} r={5} fill={C.text} stroke={C.bg} strokeWidth={2} />
+            </>
+          )}
           {lowIdx >= 0 ? (
             <Circle cx={x(lowIdx)} cy={y(f.lowest.amount)} r={5} fill={C.gold} stroke={C.bg} strokeWidth={2} />
           ) : null}
@@ -137,11 +162,58 @@ export function BalanceChart({
             )
           }
           onPress={(e) => {
-            const ratio = Math.max(0, Math.min(1, (e.nativeEvent.locationX - pl) / (w - pl - pr)));
-            onSelect(pts[Math.round(ratio * (pts.length - 1))].date);
+            // Web Pressable forwards a mouse event without native locationX.
+            const position =
+              Platform.OS === 'web' && typeof e.currentTarget !== 'number'
+                ? e.nativeEvent.pageX - e.currentTarget.getBoundingClientRect().left
+                : e.nativeEvent.locationX;
+            const index = Number.isFinite(position) ? indexAt(position) : Math.max(0, cursor);
+            onSelect(pts[index].date);
           }}
           style={{ position: 'absolute', inset: 0 }}
         />
+      )}
+      {hovered && hover !== null && (
+        <View
+          pointerEvents="none"
+          testID="balance-tooltip"
+          style={{
+            position: 'absolute',
+            top: 0,
+            width: tooltipWidth,
+            padding: 10,
+            gap: 4,
+            left: Math.max(0, Math.min(w - tooltipWidth, x(hover) > w / 2 ? x(hover) - tooltipWidth - 12 : x(hover) + 12)),
+            backgroundColor: C.bg,
+            borderRadius: 10,
+            borderWidth: 1,
+            borderColor: C.line,
+          }}
+        >
+          <T weight="semibold" size={13}>
+            {fmtShort(hovered.date)} · Close {money(hovered.balance)}
+          </T>
+          {movements.length === 0 && (
+            <T muted size={12}>
+              No scheduled activity
+            </T>
+          )}
+          {movements.slice(0, 4).map((e) => (
+            <View key={e.key} style={{ flexDirection: 'row', gap: 6 }}>
+              <T style={{ flex: 1 }} numberOfLines={1} size={12}>
+                {e.label}
+              </T>
+              <T size={12} color={e.amount > 0 ? C.green : C.gold}>
+                {money(e.amount, { sign: true })}
+              </T>
+            </View>
+          ))}
+          {movements.length > 4 && (
+            <T muted size={12}>
+              +{movements.length - 4} more
+            </T>
+          )}
+        </View>
       )}
     </View>
   );

@@ -36,7 +36,7 @@ export default function Savings() {
           <T weight="semibold" color={change >= 0 ? C.green : C.red}>{`${money(change, { sign: true })} this month`}</T>
         ) : null}
         <T muted size={13} style={{ marginTop: 2 }}>
-          Kept apart from checking, never counted in Safe to use.
+          Savings are separate from the amount available to spend in checking.
         </T>
       </View>
 
@@ -48,7 +48,17 @@ export default function Savings() {
       ) : null}
 
       <Card pad={14}>
-        <H2>Goals</H2>
+        <H2
+          right={
+            <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/edit', params: { kind: 'goal' } })}>
+              <T size={13} weight="semibold" color={C.gold}>
+                Add goal
+              </T>
+            </Pressable>
+          }
+        >
+          Savings goals
+        </H2>
         {data.savings.goals.length === 0 ? (
           <T muted size={13} style={{ paddingVertical: 8 }}>
             Add a goal, like an emergency fund or a yearly bill.
@@ -92,7 +102,10 @@ export default function Savings() {
       <Card pad={14}>
         <H2
           right={
-            <Pressable onPress={() => router.push({ pathname: '/edit', params: { kind: 'account' } })} accessibilityRole="button">
+            <Pressable
+              onPress={() => router.push({ pathname: '/edit', params: { kind: 'account' } })}
+              accessibilityRole="button"
+            >
               <T size={13} weight="semibold" color={C.gold}>
                 Add account
               </T>

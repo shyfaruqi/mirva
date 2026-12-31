@@ -30,6 +30,8 @@ export interface Income {
 }
 
 export interface Bill {
+  /** A card-funded charge is tracked separately from checking payments. */
+  cardSource?: string;
   startDate?: ISODate;
   id: string;
   name: string;

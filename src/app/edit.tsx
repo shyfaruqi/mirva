@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Platform, View } from 'react-native';
 import { newId, remove, upsert } from '../core/actions';
+import { PasteBills } from '../ui/PasteBills';
 import { DateField } from '../ui/DateField';
 import { BalanceChart, ChartLegend } from '../ui/BalanceChart';
 import { buildForecast } from '../core/forecast';
@@ -24,12 +25,25 @@ const TITLES: Record<Kind, string> = {
 };
 
 export default function Edit() {
-  const { kind, id } = useLocalSearchParams<{ kind: Kind; id?: string }>();
+  const { kind, id, paste } = useLocalSearchParams<{ kind: Kind; id?: string; paste?: string }>();
   const { data, update, todayISO, forecast } = useStore();
   const wide = useWide();
-  const k = (kind ?? 'bill') as Kind;
-  const existing = findExisting(data, k, id);
-  const [v, setV] = useState<Record<string, string>>(() => toForm(k, existing, todayISO));
+  const [mode, setMode] = useState<'bill' | 'loan' | 'paste'>(paste ? 'paste' : kind === 'loan' ? 'loan' : 'bill');
+  const [list, setList] = useState('');
+  const adding = !id && (!kind || kind === 'bill' || kind === 'loan');
+  const original = data.bills.find((b) => kind === 'bill' && b.id === id);
+  const convertible =
+    original?.cadence.kind === 'monthly' &&
+    !original.cardSource &&
+    !original.endDate &&
+    original.weekend === 'none' &&
+    !data.payments.some((p) => p.targetId === id) &&
+    !data.obligations?.some((e) => e.refId === id) &&
+    !data.loans.some((l) => l.id === id);
+  const converting = convertible && mode === 'loan';
+  const k = adding || convertible ? (mode === 'loan' ? 'loan' : 'bill') : (kind ?? 'bill');
+  const existing = findExisting(data, kind ?? 'bill', id);
+  const [v, setV] = useState<Record<string, string>>(() => toForm(kind ?? 'bill', existing, todayISO));
   const [flags, setFlags] = useState<Record<string, boolean>>(() => ({
     autopay: (existing as Bill | undefined)?.autopay ?? false,
     estimate: (existing as Bill | undefined)?.estimate ?? false,
@@ -42,7 +56,6 @@ export default function Edit() {
   const numeric = [
     'amount',
     'balance',
-    'payment',
     'minimum',
     'statement',
     'full',
@@ -58,13 +71,20 @@ export default function Edit() {
   const validDay = (key: string) => Number.isInteger(num(key)) && num(key) >= 1 && num(key) <= 31;
   const valid =
     !!v.name?.trim() &&
-    numeric.every((key) => !v[key] || validMoney(v[key])) &&
+    (v.cardSource === undefined || !!v.cardSource.trim()) &&
+    (k === 'bill' ? ['amount'] : numeric).every((key) => !v[key] || validMoney(v[key])) &&
     (!['bill', 'income'].includes(k) ||
       (num('amount') > 0 &&
         (v.cadence !== 'monthly' || validDay('day')) &&
         (v.cadence !== 'semimonthly' || (validDay('day') && validDay('day2') && v.day !== v.day2)))) &&
-    (!['card', 'loan'].includes(k) || validDay('dueDay')) &&
-    (k !== 'loan' || (num('payment') > 0 && num('paymentsLeft') > 0 && num('balance') > 0)) &&
+    (k !== 'card' || validDay('dueDay')) &&
+    (k !== 'loan' ||
+      (validDay('day') &&
+        num('amount') > 0 &&
+        Number.isInteger(num('paymentsLeft')) &&
+        num('paymentsLeft') > 0 &&
+        num('balance') > 0 &&
+        (!v.totalPayments || (Number.isInteger(num('totalPayments')) && num('totalPayments') >= num('paymentsLeft'))))) &&
     (k !== 'goal' || num('target') > 0) &&
     (v.plan !== 'custom' || num('planAmount') > 0);
   const bill: Bill = {
@@ -77,8 +97,29 @@ export default function Edit() {
     estimate: flags.estimate,
     weekend: (existing as Bill | undefined)?.weekend ?? 'none',
     startDate: v.startDate,
+    cardSource: v.cardSource?.trim() || undefined,
   };
-  const preview = k === 'bill' && valid ? buildForecast(upsert(data, 'bills', bill), todayISO) : null;
+  const loan: Loan = {
+    id: id ?? 'preview',
+    name: v.name || 'Loan',
+    apr: num('apr'),
+    balance: num('balance'),
+    payment: num('amount'),
+    dueDay: clampDay(num('day')),
+    paymentsLeft: num('paymentsLeft'),
+    totalPayments: num('totalPayments') || undefined,
+    countedThrough:
+      (existing as Loan | undefined)?.countedThrough ?? addDays(v.startDate > todayISO ? v.startDate : todayISO, -1),
+  };
+  const saveLoan = (d: MirvaData, itemId: string) =>
+    upsert(converting ? remove(d, 'bills', itemId) : d, 'loans', { ...loan, id: itemId });
+  const preview = !valid
+    ? null
+    : k === 'loan'
+      ? buildForecast(saveLoan(data, loan.id), todayISO)
+      : k === 'bill' && !bill.cardSource
+        ? buildForecast(upsert(data, 'bills', bill), todayISO)
+        : null;
   const save = () => {
     const itemId = id ?? newId(k);
     update((d) => {
@@ -112,17 +153,7 @@ export default function Edit() {
             active: flags.active,
           } satisfies CreditCard);
         case 'loan':
-          return upsert(d, 'loans', {
-            id: itemId,
-            name: v.name || 'Loan',
-            apr: num('apr'),
-            balance: num('balance'),
-            payment: num('payment'),
-            dueDay: clampDay(num('dueDay')),
-            paymentsLeft: Math.round(num('paymentsLeft')),
-            totalPayments: num('totalPayments') ? Math.round(num('totalPayments')) : undefined,
-            countedThrough: (existing as Loan | undefined)?.countedThrough ?? addDays(todayISO, -1),
-          } satisfies Loan);
+          return saveLoan(d, itemId);
         case 'goal': {
           const g: SavingsGoal = {
             id: itemId,
@@ -152,7 +183,8 @@ export default function Edit() {
     const doIt = () => {
       update((d) => {
         if (k === 'goal') return { ...d, savings: { ...d.savings, goals: d.savings.goals.filter((g) => g.id !== id) } };
-        if (k === 'account') return { ...d, savings: { ...d.savings, accounts: d.savings.accounts.filter((g) => g.id !== id) } };
+        if (k === 'account')
+          return { ...d, savings: { ...d.savings, accounts: d.savings.accounts.filter((g) => g.id !== id) } };
         return remove(d, k === 'bill' ? 'bills' : k === 'card' ? 'cards' : k === 'loan' ? 'loans' : 'incomes', id!);
       });
       router.back();
@@ -166,12 +198,33 @@ export default function Edit() {
       ]);
   };
 
+  const selector =
+    adding || convertible ? (
+      <Segmented
+        label="Add to bills"
+        value={mode}
+        onChange={setMode}
+        options={[
+          { value: 'bill', label: 'Bill' },
+          { value: 'loan', label: 'Loan' },
+          ...(adding ? [{ value: 'paste' as const, label: 'Paste list' }] : []),
+        ]}
+      />
+    ) : null;
+  if (adding && mode === 'paste') return <PasteBills selector={selector} text={list} onChange={setList} />;
   const editor = (
     <Screen
       back="Back"
       title={`${existing ? 'Edit' : 'Add'} ${TITLES[k]}`}
-      footer={<Btn title={k === 'bill' && !id ? 'Add bill' : 'Save'} onPress={save} disabled={!valid} />}
+      footer={
+        <Btn
+          title={converting ? 'Save as loan' : adding ? (k === 'loan' ? 'Add loan' : 'Add bill') : 'Save'}
+          onPress={save}
+          disabled={!valid}
+        />
+      }
     >
+      {selector}
       {k === 'bill' && !id && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
           {['Rent', 'Electricity', 'Internet', 'Water', 'Phone', 'Insurance'].map((name) => (
@@ -206,11 +259,40 @@ export default function Edit() {
               label="Next due"
               min={todayISO}
               value={v.anchor || todayISO}
-              onChange={(date) => setV((old) => ({ ...old, anchor: date, startDate: date, day: String(Number(date.slice(-2))) }))}
+              onChange={(date) =>
+                setV((old) => ({ ...old, anchor: date, startDate: date, day: String(Number(date.slice(-2))) }))
+              }
             />
           )}
           <CadenceFields v={v} setV={setV} bill={k === 'bill'} />
           {preview && <T weight="semibold">{'Estimated available after this bill · ' + money(preview.safeToUse)}</T>}
+          {k === 'bill' && (
+            <>
+              <Segmented
+                label="Paid from"
+                value={v.cardSource !== undefined ? 'card' : 'cash'}
+                options={[
+                  { value: 'cash', label: 'Checking' },
+                  { value: 'card', label: 'Credit card' },
+                ]}
+                onChange={(source) =>
+                  setV((old) => {
+                    const next = { ...old };
+                    if (source === 'cash') delete next.cardSource;
+                    else next.cardSource = 'Credit';
+                    return next;
+                  })
+                }
+              />
+              {v.cardSource !== undefined && (
+                <Field
+                  label="Card name"
+                  {...f('cardSource')}
+                  hint="Tracked here only. Add your card payment separately to include it in checking."
+                />
+              )}
+            </>
+          )}
           {k === 'bill' ? (
             <Card pad={4}>
               <Toggle
@@ -288,13 +370,15 @@ export default function Edit() {
 
       {k === 'loan' ? (
         <>
+          {converting && <T>This replaces the bill. Your payment will only count once.</T>}
+          <T muted>Enter this once. The monthly payment is an automatic cash bill until the loan is paid off.</T>
           <Row2>
             <Field label="Balance" {...f('balance')} keyboard="decimal-pad" />
             <Field label="Interest rate (APR %)" {...f('apr')} keyboard="decimal-pad" />
           </Row2>
           <Row2>
-            <Field label="Monthly payment" {...f('payment')} keyboard="decimal-pad" />
-            <Field label="Due day of month" {...f('dueDay')} keyboard="number-pad" />
+            <Field label="Monthly payment" {...f('amount')} keyboard="decimal-pad" />
+            <Field label="Due day of month" {...f('day')} keyboard="number-pad" />
           </Row2>
           <Row2>
             <Field label="Payments left" {...f('paymentsLeft')} keyboard="number-pad" />
@@ -320,7 +404,7 @@ export default function Edit() {
         </Row2>
       ) : null}
 
-      {existing ? <Btn kind="danger" title={`Delete ${TITLES[k]}`} onPress={del} /> : null}
+      {existing && !converting ? <Btn kind="danger" title={`Delete ${TITLES[k]}`} onPress={del} /> : null}
     </Screen>
   );
   if (!wide) return editor;
@@ -471,6 +555,7 @@ function toForm(k: Kind, e: unknown, todayISO: string): Record<string, string> {
       out.startDate = x.startDate;
       if (x.startDate > todayISO) out.anchor = x.startDate;
     }
+    if ('cardSource' in x && x.cardSource) out.cardSource = x.cardSource;
     out.amount = s(x.amount);
     out.cadence = x.cadence.kind;
     if (x.cadence.kind === 'monthly') out.day = s(x.cadence.day);
@@ -499,8 +584,8 @@ function toForm(k: Kind, e: unknown, todayISO: string): Record<string, string> {
     Object.assign(out, {
       balance: s(l.balance),
       apr: s(l.apr),
-      payment: s(l.payment),
-      dueDay: s(l.dueDay),
+      amount: s(l.payment),
+      day: s(l.dueDay),
       paymentsLeft: s(l.paymentsLeft),
       totalPayments: s(l.totalPayments),
     });

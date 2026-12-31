@@ -55,7 +55,7 @@ export default function Settings() {
       <Card pad={14}>
         <H2>Your plan</H2>
         <T muted size={13} style={{ marginBottom: 8 }}>
-          Group the timeline by
+          Group the forecast by
         </T>
         <Segmented
           label="Group the timeline by"
@@ -74,14 +74,16 @@ export default function Settings() {
           right={<Stepper value={s.splitDay} min={10} max={20} suffix="th" onChange={(v) => set({ splitDay: v })} />}
         />
         <Row
-          label="Safety floor"
+          label="Safety buffer"
           sub="Never dip below this, to avoid overdraft fees"
-          right={<Stepper value={s.safetyFloor} min={0} max={10000} step={100} money onChange={(v) => set({ safetyFloor: v })} />}
+          right={
+            <Stepper value={s.safetyFloor} min={0} max={10000} step={100} money onChange={(v) => set({ safetyFloor: v })} />
+          }
         />
         <View style={{ paddingVertical: 10, gap: 8, borderBottomWidth: 1, borderBottomColor: C.line }}>
           <T weight="medium">Count paychecks</T>
           <T muted size={13}>
-            Before they land, or only once they arrive
+            Expected pay goes in before bills on the same day. Choose “Once arrived” to rely only on your current balance.
           </T>
           <Segmented
             label="Count paychecks"
@@ -208,7 +210,7 @@ export default function Settings() {
                   ? 'https://github.com/shyfaruqi/mirva/blob/main/PRIVACY-IOS.md'
                   : 'https://github.com/shyfaruqi/mirva/blob/main/PRIVACY-ANDROID.md',
               ).catch(() =>
-                Alert.alert('Could not open the privacy policy', 'Check that a web browser is available and try again.')
+                Alert.alert('Could not open the privacy policy', 'Check that a web browser is available and try again.'),
               )
             }
             right={chevron}

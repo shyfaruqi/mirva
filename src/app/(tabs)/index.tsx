@@ -79,9 +79,9 @@ export default function Today() {
           />
         )}
         <T size={28} weight="bold">
-          Set up your plan
+          Let’s plan your next payday
         </T>
-        <T muted>Check what goes in and out of {data.accountName ?? 'checking'}. Skip any steps that don’t apply.</T>
+        <T muted>Start with your balance. Add income and bills to see what’s left after payments.</T>
         <Card>
           <Row
             label="1   Checking balance"
@@ -95,12 +95,17 @@ export default function Today() {
           />
           <Row
             label="3   Bills, cards and loans"
-            amount={count ? String(count) : 'Plan →'}
+            amount={count ? String(count) : 'Add →'}
             onPress={() => router.push('/bills')}
           />
           <Row label="4   Safety buffer" amount={money(f.floor)} onPress={() => router.push('/settings')} last />
         </Card>
         <Btn kind="secondary" icon="plus" title="Add bill" onPress={addBill} />
+        <Btn
+          kind="secondary"
+          title="Paste bills from a spreadsheet"
+          onPress={() => router.push({ pathname: '/edit', params: { kind: 'bill', paste: '1' } })}
+        />
         {hasBalance ? (
           <Card>
             <H2>5 Review estimate</H2>
@@ -149,10 +154,10 @@ export default function Today() {
         {money(f.safeToUse)}
       </T>
       <T size={16}>
-        {f.safeUntil ? 'until payday ' : 'over ' + horizon + ' days'}
+        {f.safeUntil ? 'Next payday · ' : 'Over the next ' + horizon + ' days'}
         {f.safeUntil ? (
           <T size={16} weight="semibold" color={C.gold}>
-            {fmtDay(f.safeUntil)}
+            {fmtDay(f.safeUntil)} · {money(f.nextPayday!.amount, { sign: true })}
           </T>
         ) : null}
       </T>
@@ -165,15 +170,18 @@ export default function Today() {
           <View key={i} style={{ flex: n / scale, backgroundColor: [C.green, C.gold, '#9EA8BC'][i] }} />
         ))}
       </View>
-      <Line label="Reserved through the low point" value={money(reserved)} color={C.gold} />
+      <Line label="Set aside for payments" value={money(reserved)} color={C.gold} />
       <Line label="Safety buffer" value={money(f.floor)} />
       {!!f.assumed && <Line label="Assumed since update" value={money(f.assumed, { sign: true })} />}
       {!!f.pending && <Line label="Pending payments" value={money(-f.pending)} />}
       {stale && <T color={C.gold}>Refresh your balance to confirm expected activity.</T>}
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
         <Btn title="Update balance" onPress={() => router.push('/update-balance')} style={{ flex: 1 }} />
-        <Btn kind="secondary" title="Try a purchase" onPress={() => router.push('/quick-add')} style={{ flex: 1 }} />
+        <Btn kind="secondary" title="Can I afford it?" onPress={() => router.push('/quick-add')} style={{ flex: 1 }} />
       </View>
+      <T muted size={13} style={{ marginTop: 8 }}>
+        Preview a purchase to see what you’d have left after bills.
+      </T>
     </Card>
   );
 
@@ -195,7 +203,7 @@ export default function Today() {
           ) : undefined
         }
       >
-        {f.safeUntil ? 'Through payday · ' + fmtShort(f.safeUntil) : 'Through ' + fmtShort(f.lowest.date)}
+        {f.safeUntil ? 'Bills through ' + fmtShort(f.safeUntil) : 'Through ' + fmtShort(f.lowest.date)}
       </H2>
       {f.keepItems.length === 0 ? (
         <T muted size={13} style={{ paddingVertical: 8 }}>
@@ -230,7 +238,9 @@ export default function Today() {
             <Icon name={f.shortfall ? 'alert' : 'check'} size={18} color={f.shortfall ? C.red : C.green} stroke={2.2} />
             <T weight="medium">{f.shortfall ? 'Shortfall ahead' : horizon + '-day forecast'}</T>
           </View>
-          <T muted size={13}>{`Low ${money(f.lowest.amount)} · ${fmtShort(f.lowest.date)}`}</T>
+          <T muted size={13}>
+            Open calendar →
+          </T>
         </View>
         <View style={{ marginTop: 8 }}>
           <BalanceChart f={f} height={wide ? 220 : 142} axes />
@@ -316,13 +326,17 @@ function KeepRow({ e }: { e: ForecastEvent }) {
       left={
         canTick ? (
           <Pressable
-            onPress={() => router.push({ pathname: e.type === 'card' ? '/card-payment' : '/mark-paid', params: { key: e.key } })}
+            onPress={() =>
+              router.push({ pathname: e.type === 'card' ? '/card-payment' : '/mark-paid', params: { key: e.key } })
+            }
             accessibilityRole="button"
             accessibilityLabel={`Mark ${e.label} as paid`}
             hitSlop={10}
             style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
           >
-            <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: e.overdue ? C.red : C.muted }} />
+            <View
+              style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: e.overdue ? C.red : C.muted }}
+            />
           </Pressable>
         ) : (
           <View style={{ width: 28 }} />

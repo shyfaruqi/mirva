@@ -136,6 +136,7 @@ export function scheduledEvents(data: MirvaData, from: ISODate, to: ISODate): Ra
     }
   }
   for (const b of data.bills) {
+    if (b.cardSource) continue; // Checking is debited by the card payment, not this charge.
     for (const o of shiftedOccurrences(b.cadence, b.weekend, from, to)) {
       if (b.startDate && o.due < b.startDate) continue;
       if (b.endDate && o.due > b.endDate) continue;
@@ -159,7 +160,8 @@ export function scheduledEvents(data: MirvaData, from: ISODate, to: ISODate): Ra
     const dues = occurrences({ kind: 'monthly', day: c.dueDay }, from, to);
     dues.forEach((due, i) => {
       // The next statement is known. Later months assume a similar statement, or the minimum on a minimum plan.
-      const amt = i === 0 ? plannedCardPayment(c) : c.plan === 'minimum' ? c.minimum : Math.max(plannedCardPayment(c), c.minimum);
+      const amt =
+        i === 0 ? plannedCardPayment(c) : c.plan === 'minimum' ? c.minimum : Math.max(plannedCardPayment(c), c.minimum);
       if (amt <= 0) return;
       const planLabel =
         c.plan === 'minimum'
@@ -235,7 +237,9 @@ export function buildForecast(data: MirvaData, todayISO: ISODate): Forecast {
   const asOfDate = toISO(new Date(data.balance.asOf));
   const paid = paidMap(data.payments);
 
-  const pending = total(data.payments.filter((p) => !p.cleared && !p.incoming && p.targetType !== 'income').map((p) => p.amount));
+  const pending = total(
+    data.payments.filter((p) => !p.cleared && !p.incoming && p.targetType !== 'income').map((p) => p.amount),
+  );
   const raw: RawEvent[] = [];
   const assumedAmounts: number[] = [];
   const past = scheduledEvents(data, data.trackedFrom ?? addDays(asOfDate, 1), addDays(todayISO, -1));
@@ -273,8 +277,9 @@ export function buildForecast(data: MirvaData, todayISO: ISODate): Forecast {
       });
     }
   }
-  // Same day: money out before money in, so the low point is never hidden by a payday.
-  raw.sort((a, b) => (a.date === b.date ? a.amount - b.amount : a.date < b.date ? -1 : 1));
+  // Use the actual posting date after weekend shifts. Credits fund that day's
+  // payments, while the opening balance still caps what can be spent now.
+  raw.sort((a, b) => (a.date === b.date ? Math.sign(b.amount) - Math.sign(a.amount) : a.date < b.date ? -1 : 1));
 
   let minor = cents(start);
   let lowest = { amount: start, date: todayISO };

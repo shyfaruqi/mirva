@@ -34,8 +34,19 @@ export const schema: z.ZodType<MirvaData> = z.object({
     amount,
     asOf: text.refine((s) => date.safeParse(s.slice(0, 10)).success && Number.isFinite(Date.parse(s))),
   }),
-  incomes: list(z.object({ ...recurring, changes: z.array(z.object({ from: date, amount: positive, note: text.optional() })) })),
-  bills: list(z.object({ ...recurring, startDate: date.optional(), estimate: flag, autopay: flag, endDate: date.optional() })),
+  incomes: list(
+    z.object({ ...recurring, changes: z.array(z.object({ from: date, amount: positive, note: text.optional() })) }),
+  ),
+  bills: list(
+    z.object({
+      ...recurring,
+      cardSource: text.min(1).optional(),
+      startDate: date.optional(),
+      estimate: flag,
+      autopay: flag,
+      endDate: date.optional(),
+    }),
+  ),
   cards: list(
     z.object({
       ...named,

@@ -54,13 +54,24 @@ async function smoke() {
     await page.getByRole("link", { name: "Today" }).click();
     await page.getByText("Try it with sample data", { exact: true }).click();
     await expect(
-      page.getByText("Try a purchase", { exact: true }),
+      page.getByText("Can I afford it?", { exact: true }),
     ).toBeVisible();
     await page.getByRole("tab", { name: "Calendar" }).click();
-    await expect(page.getByRole("radio", { name: "Calendar" })).toBeVisible();
+    await expect(page.getByText(/Choose a date/)).toBeVisible();
+    await page.getByLabel("Next month").click();
+    await page.getByRole("tab", { name: "Bills & income" }).click();
+    await page.getByText("Paste bills", { exact: true }).click();
+    await page.getByLabel("Bill list").fill("Sample utility $55 due on the 8th");
+    await expect(page.getByText("Import 1 bill", { exact: true })).toBeVisible();
   } finally {
     await browser?.close();
-    app.kill();
+    if (app.exitCode === null && app.signalCode === null) {
+      const exited = new Promise(resolve => app.once("exit", resolve));
+      app.kill();
+      await exited;
+    }
+    // WebView2 continues flushing its profile briefly after the host exits.
+    await new Promise(resolve => setTimeout(resolve, 2500));
     fs.rmSync(profile, {
       recursive: true,
       force: true,

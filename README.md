@@ -27,7 +27,9 @@ one number: **how much is safe to use today.**
 - **Share with family:** send the current number to your family from your phone's share sheet.
 - **Private by design.** Your plans stay on this device. Export an unencrypted copy to your own drive when needed. No Mirva account or server.
 - **Household plans.** Keep separate checking accounts, record completed transfers and reconcile individual payments.
-- **Try a purchase.** Compare balances and low points before saving a purchase or deposit.
+- **Can I afford it?** Preview how a purchase or deposit changes your lowest balance before adding it to your plan.
+- **Calendar.** Pick a date to see payments, income and the closing balance. Paychecks count before bills on the same day. Hover over the forecast or tap it for details.
+- **Paste bills.** Paste one per line, such as `Rent $1200 due on the 1st`, or copy spreadsheet rows including the Bill, Day, Cash and card column headings. Review before importing. Card charges are listed separately from checking payments. For a loan, include the balance and payments left or switch an unused monthly cash bill to Loan.
 - **Shared folders.** Invite family members through OneDrive, Google Drive or iCloud Drive. In a compatible desktop browser, choose a synced folder in Share plan, save a revision and check for updates. Elsewhere, use the system file picker. Review and import a copy as a new account. There is no automatic cross-device merge.
 - **Bank linking (optional, later):** for people who want balances filled in automatically.
 

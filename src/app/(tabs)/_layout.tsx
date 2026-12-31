@@ -10,7 +10,7 @@ import { C, F } from '../../ui/theme';
 const TABS: { name: string; title: string; wideTitle?: string; icon: IconName }[] = [
   { name: 'index', title: 'Today', icon: 'today' },
   { name: 'timeline', title: 'Calendar', icon: 'calendar' },
-  { name: 'bills', title: 'Plan', icon: 'bills' },
+  { name: 'bills', title: 'Bills', wideTitle: 'Bills & income', icon: 'bills' },
   { name: 'savings', title: 'Goals', icon: 'savings' },
   { name: 'settings', title: 'Settings', icon: 'settings' },
 ];
