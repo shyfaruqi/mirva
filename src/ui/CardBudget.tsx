@@ -10,7 +10,7 @@ import { nextDueDate } from '../core/forecast';
 import { total } from '../core/money';
 import { useStore } from '../state/store';
 import { Card, H2, Pill, Row, T } from './kit';
-import { CheckOff, PaymentEntry, UndoCheck } from './CheckOff';
+import { CheckOff, PaymentEntry } from './CheckOff';
 import { money, C } from './theme';
 
 export function CardBudget({ compact = false }: { compact?: boolean }) {
@@ -72,7 +72,6 @@ export function CardBudget({ compact = false }: { compact?: boolean }) {
           )}
           {!compact && (
             <>
-              <UndoCheck />
               {cards.map(({ card: c, projection: p, apr, next, extra: more }) => {
                 const due = next?.due ?? nextDueDate(c.dueDay, todayISO);
                 const recent = data.payments.filter(
@@ -145,7 +144,9 @@ export function CardBudget({ compact = false }: { compact?: boolean }) {
                             )}
                             {!!(pending || cleared) && (
                               <T color={pending ? C.gold : C.muted} size={13}>
-                                Pending {money(pending)} · Cleared {money(cleared)}
+                                {[cleared ? money(cleared) + ' paid' : '', pending ? money(pending) + ' pending' : '']
+                                  .filter(Boolean)
+                                  .join(' · ')}
                               </T>
                             )}
                             {next && planned <= c.fullBalance && (

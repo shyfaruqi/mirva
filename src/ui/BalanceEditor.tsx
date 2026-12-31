@@ -48,7 +48,7 @@ export function BalanceEditor({ close }: { close: () => void }) {
         placeholder="$0"
         autoFocus
       />
-      <T muted>Select only the items already included in this bank balance. Leave pending payments unchecked.</T>
+      <T muted>Check what’s already in this balance.</T>
       {pending.length > 0 && (
         <Card>
           <H2>Included in this balance?</H2>
@@ -77,7 +77,7 @@ export function BalanceEditor({ close }: { close: () => void }) {
           ))}
         </Card>
       )}
-      <T weight="semibold">{'After pending debits · ' + money(total([parseMoney(text), -left]))}</T>
+      {left > 0 && <T weight="semibold">{'After pending debits · ' + money(total([parseMoney(text), -left]))}</T>}
       <Btn title="Save balance" onPress={save} disabled={!validMoney(text, true)} />
       <Btn kind="secondary" title="Cancel" onPress={close} />
     </Card>

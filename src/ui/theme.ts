@@ -7,10 +7,13 @@ export const C = {
   muted: '#A9A497',
   gold: '#D9B783',
   goldSoft: 'rgba(217,183,131,0.14)',
+  debit: '#FFAC91',
   green: '#9CCFA4',
   red: '#E8907E',
   onGold: '#1A1B1B',
 };
+
+export const cashColor = (amount: number) => (amount > 0 ? C.green : amount < 0 ? C.debit : C.text);
 
 export const F = {
   regular: 'Inter_400Regular',

@@ -18,6 +18,8 @@ export interface ForecastEvent {
   /** Signed: positive in, negative out. */
   amount: number;
   overdue: boolean;
+  /** Original posting date when the forecast carries an unpaid debit into today. */
+  overdueFrom?: ISODate;
   autopay: boolean;
   estimate: boolean;
   balanceAfter: number;
@@ -98,6 +100,16 @@ function paidMap(payments: Payment[]) {
       total([m.get(paymentKey(p.targetType, p.targetId, p.dueDate)) ?? 0, p.amount]),
     );
   return m;
+}
+
+/** Use the scheduled day and stable ties regardless of checkoff order. */
+export function compareSchedule(a: RawEvent, b: RawEvent) {
+  return (
+    (a.overdueFrom ?? a.date).localeCompare(b.overdueFrom ?? b.date) ||
+    Math.sign(b.amount) - Math.sign(a.amount) ||
+    a.label.localeCompare(b.label) ||
+    a.key.localeCompare(b.key)
+  );
 }
 
 /** Every scheduled money movement in a window, before paid items are removed. */
@@ -234,7 +246,8 @@ export function buildForecast(data: MirvaData, todayISO: ISODate): Forecast {
     if (!left) continue;
     if (e.date < todayISO) {
       // Passing a due date never confirms a bank transaction.
-      if (left < 0) raw.push({ ...e, amount: left, date: todayISO, overdue: true, sub: 'Overdue · ' + e.due });
+      if (left < 0)
+        raw.push({ ...e, amount: left, date: todayISO, overdueFrom: e.date, overdue: true, sub: 'Overdue · ' + e.due });
     } else raw.push({ ...e, amount: left });
   }
   const start = total([data.balance.amount, -pending]);
@@ -257,7 +270,7 @@ export function buildForecast(data: MirvaData, todayISO: ISODate): Forecast {
   }
   // Use the actual posting date after weekend shifts. Credits fund that day's
   // payments, while the opening balance still caps what can be spent now.
-  raw.sort((a, b) => (a.date === b.date ? Math.sign(b.amount) - Math.sign(a.amount) : a.date < b.date ? -1 : 1));
+  raw.sort((a, b) => a.date.localeCompare(b.date) || Math.sign(b.amount) - Math.sign(a.amount) || compareSchedule(a, b));
 
   let minor = cents(start);
   let lowest = { amount: start, date: todayISO };

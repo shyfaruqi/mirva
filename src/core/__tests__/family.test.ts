@@ -286,3 +286,40 @@ it('shows a paycheck before a bill on the same day even in arrived-only mode', (
   expect(balanceChecklist(d, f).map((e) => e.amount)).toEqual([250, -80]);
   expect(f.safeToUse).toBe(420);
 });
+it('keeps same-day rows in place through check and uncheck, including overdue bills', () => {
+  const d = setup();
+  d.incomes = [{ id: 'pay', name: 'Salary', amount: 600, weekend: 'none', cadence: { kind: 'monthly', day: 31 }, changes: [] }];
+  d.bills = ['Water', 'Rent', 'Rent', 'Gas'].map((name, i) => ({
+    id: String(i),
+    name,
+    amount: 10 + i,
+    weekend: 'none',
+    cadence: { kind: 'once', date: i === 3 ? '2027-12-30' : day },
+    autopay: false,
+    estimate: false,
+  }));
+  d.trackedFrom = '2027-12-30';
+  let plan = rollForward(d, day);
+  const list = () => balanceChecklist(plan, buildForecast(plan, day));
+  const order = () => list().map((e) => e.key);
+  const before = order();
+  expect(list().map((e) => e.label)).toEqual(['Gas', 'Salary', 'Rent', 'Rent', 'Water']);
+  for (const e of list()) {
+    if (e.type === 'spending') throw Error();
+    plan = markPaid(plan, {
+      targetType: e.type,
+      targetId: e.refId,
+      dueDate: e.due,
+      amount: Math.abs(e.amount),
+      paidOn: day,
+      cleared: true,
+      label: e.label,
+    });
+    expect(order()).toEqual(before);
+  }
+  for (const e of list()) {
+    expect(e.included).toBe(true);
+    plan = uncheck(plan, e);
+    expect(order()).toEqual(before);
+  }
+});

@@ -1,13 +1,13 @@
 import { recentlyChecked, type ChecklistRow } from '../../core/paychecks';
-import { CheckOff, UndoCheck, ActualEntry, BillDue } from '../../ui/CheckOff';
+import { CheckOff, ActualEntry } from '../../ui/CheckOff';
 import { useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { addDays, daysInMonth, dayName, fmtDay, fromISO, monthName } from '../../core/dates';
-import type { Period } from '../../core/forecast';
+import { compareSchedule, type Period } from '../../core/forecast';
 import { useStore } from '../../state/store';
 import { BalanceChart, ChartLegend } from '../../ui/BalanceChart';
 import { Card, Chip, H2, Row, Pill, Screen, Segmented, T, useWide } from '../../ui/kit';
-import { C, money } from '../../ui/theme';
+import { C, cashColor, money } from '../../ui/theme';
 
 export default function Timeline() {
   const { forecast: f, data, update } = useStore();
@@ -22,8 +22,11 @@ export default function Timeline() {
   const visible: ChecklistRow[] = [
     ...f.events,
     ...recentlyChecked(data, f).filter((e) => !f.events.some((x) => x.key === e.key)),
-  ].sort((a, b) => a.date.localeCompare(b.date));
-  const events = mode === 'month' ? visible.filter((e) => e.date === selected) : visible;
+  ].sort(compareSchedule);
+  const events =
+    mode === 'month'
+      ? visible.filter((e) => e.date === selected)
+      : visible.map((e) => (e.overdueFrom ? { ...e, date: e.overdueFrom } : e));
   const months = [...new Set(f.daily.map((d) => d.date.slice(0, 7)))];
   const month = selected.slice(0, 7);
   const index = months.indexOf(month);
@@ -121,7 +124,7 @@ export default function Timeline() {
               </T>
               <View style={{ flexDirection: 'row', gap: 3, height: 10, alignItems: 'center' }}>
                 {incoming && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: C.green }} />}
-                {outgoing && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: C.gold }} />}
+                {outgoing && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: C.debit }} />}
               </View>
               {wide && d && (
                 <T muted size={11} numberOfLines={1}>
@@ -136,7 +139,7 @@ export default function Timeline() {
         <T color={C.green} size={12}>
           ● Money in
         </T>
-        <T color={C.gold} size={12}>
+        <T color={C.debit} size={12}>
           ● Payments
         </T>
         <T color={C.red} size={12}>
@@ -239,7 +242,6 @@ export default function Timeline() {
                 Each amount shows the balance after it posts.
               </T>
             )}
-            <UndoCheck />
             {events.map((e, i) => {
               const m = fromISO(e.date).getMonth();
               const header =
@@ -249,14 +251,7 @@ export default function Timeline() {
                   </T>
                 ) : null;
 
-              if (e.included)
-                return (
-                  <View key={e.key}>
-                    {header}
-                    <BillDue event={e} when={fmtDay(e.date)} />
-                  </View>
-                );
-              const low = e.date === f.lowest.date && e.balanceAfter === f.lowest.amount;
+              const low = !e.included && e.date === f.lowest.date && e.balanceAfter === f.lowest.amount;
               return (
                 <View key={e.key}>
                   {header}
@@ -275,6 +270,7 @@ export default function Timeline() {
                     }
                   >
                     <Row
+                      struck={e.included}
                       label={e.label}
                       sub={`${low ? 'Lowest point · ' : ''}${e.sub}${e.estimate ? ' · estimate' : ''}`}
                       left={
@@ -292,23 +288,27 @@ export default function Timeline() {
                       }
                       right={
                         <Pressable
-                          disabled={e.amount === 0}
+                          disabled={e.included || e.amount === 0}
                           onPress={() => setEditing(e.key === editing ? '' : e.key)}
                           accessibilityLabel={'Change payment for ' + e.label}
                           style={{ alignItems: 'flex-end' }}
                         >
-                          <T weight="semibold" color={e.amount > 0 ? C.green : e.overdue ? C.red : C.text}>
+                          <T
+                            weight="semibold"
+                            color={cashColor(e.amount)}
+                            style={e.included ? { textDecorationLine: 'line-through' } : undefined}
+                          >
                             {money(e.amount, { sign: true })}
                           </T>
                           <T muted size={12}>
-                            {money(e.balanceAfter)}
+                            {e.included ? '' : money(e.balanceAfter)}
                           </T>
                         </Pressable>
                       }
                       last={i === events.length - 1}
-                      accessibilityLabel={`${fmtDay(e.date)}, ${e.label}, ${money(e.amount, { sign: true })}, balance after ${money(e.balanceAfter)}`}
+                      accessibilityLabel={`${fmtDay(e.date)}, ${e.label}, ${money(e.amount, { sign: true })}${e.included ? '' : ', balance after ' + money(e.balanceAfter)}`}
                     />
-                    {editing === e.key && <ActualEntry event={e} close={() => setEditing('')} />}
+                    {!e.included && editing === e.key && <ActualEntry event={e} close={() => setEditing('')} />}
                   </View>
                 </View>
               );
@@ -336,7 +336,7 @@ function PeriodCard({ p, max }: { p: Period; max: number }) {
         >{`${p.paychecks} paycheck${p.paychecks === 1 ? '' : 's'}, ${p.payments} payment${p.payments === 1 ? '' : 's'}`}</T>
       </View>
       <Bar label="In" value={p.moneyIn} max={max} color={C.green} text={money(p.moneyIn, { sign: true })} />
-      <Bar label="Out" value={p.moneyOut} max={max} color={C.gold} text={money(-p.moneyOut)} />
+      <Bar label="Out" value={p.moneyOut} max={max} color={C.debit} text={money(-p.moneyOut)} />
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
         <T muted size={12}>{`Starts ${money(p.startBalance)}`}</T>
         <T size={12} weight="semibold">{`Ends with ${money(p.endBalance)}`}</T>
@@ -354,7 +354,7 @@ function Bar({ label, value, max, color, text }: { label: string; value: number;
       <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: C.line }}>
         <View style={{ height: 6, borderRadius: 3, backgroundColor: color, width: `${Math.max(2, (value / max) * 100)}%` }} />
       </View>
-      <T size={12} weight="semibold" color={label === 'In' ? C.green : C.text} style={{ width: 72, textAlign: 'right' }}>
+      <T size={12} weight="semibold" color={color} style={{ width: 72, textAlign: 'right' }}>
         {text}
       </T>
     </View>

@@ -1,5 +1,5 @@
 import { addDays } from './dates';
-import { paymentKey, scheduledEvents, type Forecast, type ForecastEvent } from './forecast';
+import { compareSchedule, paymentKey, scheduledEvents, type Forecast, type ForecastEvent } from './forecast';
 import type { MirvaData } from './types';
 
 export function upcomingChecks(data: MirvaData, today: string) {
@@ -22,7 +22,7 @@ export function balanceChecklist(data: MirvaData, f: Forecast) {
   for (const e of upcomingChecks(data, f.today))
     if (e.date <= through && !rows.has(e.key)) rows.set(e.key, { ...e, balanceAfter: 0 });
   for (const e of recentlyChecked(data, f)) if (!rows.has(e.key)) rows.set(e.key, e);
-  return [...rows.values()].sort((a, b) => a.date.localeCompare(b.date) || Math.sign(b.amount) - Math.sign(a.amount));
+  return [...rows.values()].sort(compareSchedule);
 }
 
 export function recentlyChecked(data: MirvaData, f: Forecast) {
@@ -41,7 +41,7 @@ export function recentlyChecked(data: MirvaData, f: Forecast) {
     if (!e || !confirmed.has(a.key) || pending.has(a.key)) continue;
     rows.set(e.key, { ...e, balanceAfter: 0, amount: e.amount > 0 ? a.amount : -a.amount, included: true });
   }
-  return [...rows.values()].sort((a, b) => a.date.localeCompare(b.date) || Math.sign(b.amount) - Math.sign(a.amount));
+  return [...rows.values()].sort(compareSchedule);
 }
 
 export function uncheck(data: MirvaData, e: ChecklistRow) {

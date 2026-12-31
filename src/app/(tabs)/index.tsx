@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { BalanceEditor } from '../../ui/BalanceEditor';
 import { MonthlyBudget } from '../../ui/MonthlyBudget';
 import { CardBudget } from '../../ui/CardBudget';
-import { BillDue, UndoCheck } from '../../ui/CheckOff';
+import { BillDue } from '../../ui/CheckOff';
 import { balanceChecklist } from '../../core/paychecks';
 import { linkedCard } from '../../core/cards';
 
@@ -174,7 +174,6 @@ export default function Today() {
       {stale && <T color={C.gold}>Refresh your balance to confirm expected activity.</T>}
       {incomplete && <T color={C.gold}>Some card charges aren’t included yet. Choose their cards in Bills.</T>}
       {editor ?? <Btn title="Update balance" onPress={() => setEditing(true)} style={{ marginTop: 12 }} />}
-      <UndoCheck />
     </Card>
   );
 

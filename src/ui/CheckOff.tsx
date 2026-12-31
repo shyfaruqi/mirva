@@ -5,17 +5,14 @@ import { Icon } from './icons';
 import { ActualField } from './MonthlyBudget';
 import { markPaid } from '../core/actions';
 import { buildForecast, type ForecastEvent } from '../core/forecast';
-import type { MirvaData } from '../core/types';
 import { validMoney } from '../core/money';
 import { useStore } from '../state/store';
 import { Btn, Field, Pill, Row, T } from './kit';
-import { C, money, parseMoney } from './theme';
+import { C, cashColor, money, parseMoney } from './theme';
 
-// Pending transfers have no checked row. Allow reversing one until the next change.
-const previous = new WeakMap<MirvaData, { before: MirvaData; label: string }>();
-export function useCheckOff() {
+function useCheckOff() {
   const { update } = useStore();
-  return (e: ForecastEvent, amount = Math.abs(e.amount), settled = false, cleared = true) =>
+  return (e: ForecastEvent, amount = Math.abs(e.amount), settled = false) =>
     update((d, t) => {
       const current =
         buildForecast(d, t).events.find((x) => x.key === e.key) ??
@@ -25,37 +22,17 @@ export function useCheckOff() {
           : undefined);
       if (!current || current.type === 'spending' || amount <= 0 || current.amount !== e.amount) return d;
       if (e.type === 'card' && amount > (d.cards.find((c) => c.id === e.refId)?.fullBalance ?? 0)) return d;
-      const next = markPaid(d, {
+      return markPaid(d, {
         targetType: current.type,
         settled,
         targetId: e.refId,
         dueDate: e.due,
         amount,
         paidOn: t,
-        cleared,
+        cleared: true,
         label: e.label,
       });
-      previous.delete(d);
-      if (!cleared)
-        previous.set(next, {
-          before: d,
-          label: e.label + ' · ' + money(Math.sign(e.amount) * amount, { sign: true }),
-        });
-      return next;
     });
-}
-export function UndoCheck() {
-  const { data, update } = useStore();
-  const undo = previous.get(data);
-  if (!undo) return null;
-  return (
-    <Row
-      label={undo.label}
-      sub="Waiting for bank"
-      right={<Pill title="Undo" onPress={() => update((d) => (d === data ? undo.before : d))} />}
-      last
-    />
-  );
 }
 export function CheckOff({ event: e }: { event: ChecklistRow }) {
   const pay = useCheckOff();
@@ -84,8 +61,8 @@ export function CheckOff({ event: e }: { event: ChecklistRow }) {
           height: 24,
           borderRadius: 7,
           borderWidth: 2,
-          borderColor: e.included ? C.green : e.overdue ? C.red : C.gold,
-          backgroundColor: e.included ? C.green : 'transparent',
+          borderColor: e.overdue && !e.included ? C.red : cashColor(e.amount),
+          backgroundColor: e.included ? cashColor(e.amount) : 'transparent',
           alignItems: 'center',
           justifyContent: 'center',
         }}
@@ -126,13 +103,13 @@ export function PaymentEntry({
         keyboard="decimal-pad"
         hint={
           adjustable
-            ? 'Planned ' + money(initial) + '. Only this payment changes.'
-            : 'Up to ' + money(limit) + '. Any unpaid amount stays due.'
+            ? 'Planned ' + money(initial) + ' · Saves this date as checked.'
+            : 'Up to ' + money(limit) + ' · Any remainder stays due.'
         }
       />
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
         <Btn
-          title={income ? 'Included in balance' : adjustable ? 'Paid in full' : 'Included in balance'}
+          title="Save"
           style={{ flex: 1 }}
           disabled={invalid || (!adjustable && amount > limit)}
           onPress={() => {
@@ -140,28 +117,6 @@ export function PaymentEntry({
             cancel();
           }}
         />
-        {!income && (
-          <Pill
-            title="Sent, not cleared"
-            onPress={() => {
-              if (!invalid && (adjustable || amount <= limit)) {
-                pay(e, amount, false, false);
-                cancel();
-              }
-            }}
-          />
-        )}
-        {!income && adjustable && amount < initial && (
-          <Pill
-            title="Partial payment"
-            onPress={() => {
-              if (!invalid) {
-                pay(e, amount);
-                cancel();
-              }
-            }}
-          />
-        )}
         <Pill title="Cancel" onPress={cancel} />
       </View>
     </View>
@@ -217,7 +172,7 @@ export function BillDue({ event: e, when }: { event: ChecklistRow; when: string 
               style={e.included ? { textDecorationLine: 'line-through' } : undefined}
               size={14}
               weight="semibold"
-              color={e.included ? C.muted : e.amount > 0 ? C.green : e.overdue ? C.red : C.text}
+              color={cashColor(e.amount)}
             >
               {money(e.amount, { sign: true })}
             </T>

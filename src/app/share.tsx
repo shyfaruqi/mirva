@@ -32,9 +32,8 @@ export default function SharePlan() {
     money(f.bankBalance) +
     '. Keep ' +
     money(f.keep) +
-    ' for bills and buffer, plus ' +
-    money(f.pending) +
-    ' waiting to clear.' +
+    ' for bills and buffer' +
+    (f.pending ? ', plus ' + money(f.pending) + ' waiting to clear.' : '.') +
     (f.shortfall ? ' Short ' + money(f.shortfall.amount) + ' on ' + fmtDay(f.shortfall.date) + '.' : '') +
     '\nUnpaid ' +
     (f.safeUntil ? 'through ' + fmtDay(f.safeUntil) : 'in the forecast') +
