@@ -130,7 +130,7 @@ export function CardBudget({ compact = false }: { compact?: boolean }) {
                         {next && planned <= c.fullBalance && (
                           <Row
                             label={'Mark ' + money(planned) + ' paid'}
-                            sub="Check when sent"
+                            sub="Check when included in your balance"
                             left={<CheckOff event={next} />}
                             last
                           />

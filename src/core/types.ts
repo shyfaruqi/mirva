@@ -101,6 +101,7 @@ export interface Payment {
   kind: PaymentKind;
   label?: string;
   incoming?: boolean;
+  priorDebt?: { balance: number; other: number };
 }
 
 export interface SavingsAccount {

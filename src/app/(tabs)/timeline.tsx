@@ -280,7 +280,7 @@ export default function Timeline() {
                       }
                       right={
                         <Pressable
-                          disabled={e.amount >= 0}
+                          disabled={e.amount === 0}
                           onPress={() => setEditing(e.key === editing ? '' : e.key)}
                           accessibilityLabel={'Change payment for ' + e.label}
                           style={{ alignItems: 'flex-end' }}

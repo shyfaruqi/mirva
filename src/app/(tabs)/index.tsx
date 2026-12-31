@@ -5,7 +5,8 @@ import { useState } from 'react';
 import { BalanceEditor } from '../../ui/BalanceEditor';
 import { MonthlyBudget } from '../../ui/MonthlyBudget';
 import { CardBudget } from '../../ui/CardBudget';
-import { BillDue, UndoCheck, Payday } from '../../ui/CheckOff';
+import { BillDue, UndoCheck } from '../../ui/CheckOff';
+import { balanceChecklist } from '../../core/paychecks';
 import { linkedCard } from '../../core/cards';
 
 import { total } from '../../core/money';
@@ -32,16 +33,10 @@ export default function Today() {
   const hasBalance = data.balanceEntered || data.ledger.some((e) => e.kind === 'balance') || data.balance.amount !== 0;
   const count = data.bills.length + data.cards.length + data.loans.length + data.oneTimes.length;
   const pendingCount = data.payments.filter((p) => !p.cleared).length;
-  const overdue = f.events.filter((e) => e.overdue);
-  const attention = !!(pendingCount || overdue.length) && (
-    <Card pad={12}>
-      <H2>Needs attention</H2>
-      {!!pendingCount && (
-        <Row label={'Awaiting clearance · ' + pendingCount} amount={money(f.pending)} onPress={() => setEditing(true)} />
-      )}
-      {overdue.map((e) => (
-        <BillDue key={e.key} event={e} when={e.overdue ? e.sub : fmtDay(e.due) + (e.autopay ? ' · autopay' : '')} />
-      ))}
+  const checklist = balanceChecklist(data, f);
+  const attention = pendingCount > 0 && (
+    <Card>
+      <Row label={'Waiting for bank · ' + pendingCount} amount={money(f.pending)} onPress={() => setEditing(true)} last />
     </Card>
   );
   const header = wide ? (
@@ -181,7 +176,6 @@ export default function Today() {
       {incomplete && <T color={C.gold}>Some card charges aren’t included yet. Choose their cards in Bills.</T>}
       {editor ?? <Btn title="Update balance" onPress={() => setEditing(true)} style={{ marginTop: 12 }} />}
       <UndoCheck />
-      <Payday />
     </Card>
   );
 
@@ -193,20 +187,18 @@ export default function Today() {
 
   const keepCard = (
     <Card>
-      <H2>{f.safeUntil ? 'Unpaid through ' + fmtShort(f.safeUntil) : 'Upcoming bills'}</H2>
+      <H2 right={'Next ' + Math.min(30, horizon) + ' days'}>Coming up</H2>
       <T muted size={13}>
-        Check a bill when you pay it. Tap the amount if you paid more or less.
+        Check what’s already in your bank balance. Tap an amount to change it for this date.
       </T>
-      {!f.keepItems.some((e) => !e.overdue) ? (
-        <T muted size={13} style={{ paddingVertical: 8 }}>
-          Nothing due before then.
-        </T>
-      ) : null}
-      {f.keepItems
-        .filter((e) => !e.overdue)
-        .map((e) => (
-          <BillDue key={e.key} event={e} when={e.overdue ? e.sub : fmtDay(e.due) + (e.autopay ? ' · autopay' : '')} />
-        ))}
+      {!checklist.length && <T muted>No income or bills due.</T>}
+      {checklist.map((e) => (
+        <BillDue
+          key={e.key}
+          event={e}
+          when={e.overdue ? e.sub : fmtDay(e.date) + (e.autopay && e.amount < 0 ? ' · autopay' : '')}
+        />
+      ))}
       <Btn title="See all due dates" kind="secondary" onPress={() => router.push('/timeline')} />
     </Card>
   );
@@ -236,7 +228,6 @@ export default function Today() {
   );
 
   if (wide) {
-    const coming = f.events.slice(0, 6);
     return (
       <Screen maxWidth={1100}>
         {header}
@@ -245,11 +236,11 @@ export default function Today() {
           <View style={{ width: '40%', minWidth: 315, gap: 16 }}>
             {safeCard}
             {attention}
-            {keepCard}
+            <CardBudget compact />
             <MonthlyBudget />
           </View>
           <View style={{ flex: 1, gap: 16, minWidth: 0 }}>
-            <CardBudget compact />
+            {keepCard}
             {ahead}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
               {f.periods.slice(0, 3).map((p) => (
@@ -265,25 +256,6 @@ export default function Today() {
                 </Card>
               ))}
             </View>
-            <Card>
-              <H2 right="Amount · balance after">Coming up</H2>
-              {coming.map((e, i) => (
-                <Row
-                  key={e.key}
-                  onPress={() => router.push('/timeline')}
-                  label={e.label}
-                  sub={`${fmtDay(e.date)} · ${e.sub}`}
-                  amount={money(e.amount, { sign: true })}
-                  amountColor={e.amount > 0 ? C.green : e.date === f.lowest.date ? C.gold : C.text}
-                  last={i === coming.length - 1}
-                  right={
-                    <T muted style={{ width: 80, textAlign: 'right' }}>
-                      {money(e.balanceAfter)}
-                    </T>
-                  }
-                />
-              ))}
-            </Card>
           </View>
         </View>
       </Screen>

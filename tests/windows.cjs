@@ -106,10 +106,11 @@ async function smoke() {
       await expect(
         page.getByText("Update balance", { exact: true }),
       ).toBeVisible();
-      await page.getByText("Paycheck landed",{exact:true}).first().click();
-      await page.getByLabel("Deposit received").fill("1450");
-      await page.getByText("Add to my balance",{exact:true}).click();
-      await page.getByText("Undo",{exact:true}).click();
+      const paycheck=page.getByRole("checkbox",{name:"Your paycheck included in balance"}).first();
+      await paycheck.click();
+      await expect(paycheck).toBeChecked();
+      await paycheck.click();
+      await expect(paycheck).not.toBeChecked();
       await page.getByRole("tab", { name: "Calendar" }).click();
       await expect(page.getByText(/Choose a date/)).toBeVisible();
       await page.getByLabel("Next month").click();

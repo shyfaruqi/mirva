@@ -104,6 +104,7 @@ export const schema: z.ZodType<MirvaData> = z.object({
       kind: z.union([plan, z.literal('regular')]),
       label: text.optional(),
       incoming: flag.optional(),
+      priorDebt: z.object({ balance: positive, other: positive }).optional(),
     }),
   ),
   obligations: z

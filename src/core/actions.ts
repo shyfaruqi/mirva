@@ -74,6 +74,7 @@ export function markPaid(
   if (p.targetType === 'card') {
     const c = d.cards.find((x) => x.id === p.targetId);
     if (c) {
+      pay.priorDebt = { balance: c.fullBalance, other: c.statementBalance };
       const dueAlreadyReserved = p.dueDate < (d.trackedFrom ?? p.paidOn) && !!existing;
       const statement = c.statementBalance;
       applyCardPayment(c, p.amount);
@@ -83,6 +84,7 @@ export function markPaid(
   if (p.targetType === 'loan') {
     const l = d.loans.find((x) => x.id === p.targetId);
     if (l) {
+      pay.priorDebt = { balance: l.balance, other: l.paymentsLeft };
       if (prior < l.payment && complete) applyLoanPayment(l, cumulative, true);
     }
   }

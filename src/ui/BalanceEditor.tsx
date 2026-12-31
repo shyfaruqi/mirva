@@ -13,7 +13,7 @@ export function BalanceEditor({ close }: { close: () => void }) {
   const pending = data.payments.filter((p) => !p.cleared);
   const due = [
     ...forecast.events.filter((e) => e.date === todayISO && e.type !== 'spending' && e.type !== 'income'),
-    ...upcomingChecks(data, todayISO),
+    ...upcomingChecks(data, todayISO).filter((e) => e.date === todayISO),
   ];
   const toggle = (id: string) => setIds((old) => (old.includes(id) ? old.filter((k) => k !== id) : [...old, id]));
   const left = total(

@@ -321,7 +321,7 @@ export function buildForecast(data: MirvaData, todayISO: ISODate): Forecast {
 function remaining(e: RawEvent, paid: Map<string, number>): number {
   const p = paid.get(e.key) ?? 0;
   if (p === 0) return e.amount;
-  if (e.type === 'income') return 0;
+  if (e.amount > 0) return 0;
   const left = dollars(cents(Math.abs(e.amount)) - cents(p));
   return left <= 0.005 ? 0 : Math.sign(e.amount) * round2(left);
 }

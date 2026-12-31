@@ -4,7 +4,7 @@ import { emptyData, type CreditCard } from '../types';
 import { cardBudget, projectCard, linkedCard } from '../cards';
 import { buildForecast } from '../forecast';
 import { markPaid, rollForward, setBalance, upsert } from '../actions';
-import { upcomingChecks, landPaycheck } from '../paychecks';
+import { upcomingChecks, balanceChecklist, uncheck } from '../paychecks';
 import { schema } from '../schema';
 const day = '2027-12-31';
 function setup() {
@@ -31,12 +31,21 @@ it.each(['expected', 'arrived'] as const)('counts early pay once across New Year
   d.incomes.push({ name: 'Pay', id: 'pay', amount: 500, weekend: 'none', cadence: { kind: 'monthly', day: 1 }, changes: [] });
   const check = upcomingChecks(d, day)[0];
   expect(check.due).toBe('2028-01-01');
-  const paid = landPaycheck(d, day, check, 480, false);
-  expect(landPaycheck(paid, day, check, 480, false)).toBe(paid);
-  expect(buildForecast(paid, day).daily[1].balance).toBe(1480);
+  const paid = markPaid(d, {
+    targetType: 'income',
+    targetId: check.refId,
+    dueDate: check.due,
+    amount: 480,
+    paidOn: day,
+    cleared: true,
+    label: check.label,
+  });
+  expect(buildForecast(paid, day).daily[1].balance).toBe(1000);
+  const row = balanceChecklist(paid, buildForecast(paid, day))[0];
+  expect(row).toMatchObject({ included: true, amount: 480 });
+  expect(upcomingChecks(uncheck(paid, row), day)[0].due).toBe('2028-01-01');
   expect(upcomingChecks(paid, day)[0].due).toBe('2028-02-01');
-  expect(buildForecast(rollForward(schema.parse(paid), '2028-01-02'), '2028-01-02').start).toBe(1480);
-  expect(buildForecast(landPaycheck(d, day, check, 480, true), day).daily[1].balance).toBe(1000);
+  expect(buildForecast(rollForward(schema.parse(paid), '2028-01-02'), '2028-01-02').start).toBe(1000);
 });
 it('applies each card charge once and models interest without withdrawing it from checking', () => {
   const d = setup();
@@ -219,4 +228,53 @@ it('uses an actual card charge only for that occurrence and rolls it into debt o
   const rolled = rollForward(actual, '2028-01-09');
   expect(rolled.cards[0].fullBalance).toBe(1091);
   expect(buildForecast(rolled, '2028-01-09').events.map((e) => e.amount)).toEqual([-50]);
+});
+it('checks a bill without subtracting it from checking twice and restores its estimate on uncheck', () => {
+  const d = setup();
+  d.bills = [
+    {
+      id: 'b',
+      name: 'Heat',
+      amount: 80,
+      cadence: { kind: 'monthly', day: 8 },
+      autopay: false,
+      estimate: true,
+      weekend: 'none',
+    },
+  ];
+  const paid = markPaid(d, {
+    targetType: 'bill',
+    targetId: 'b',
+    amount: 67,
+    paidOn: day,
+    dueDate: '2028-01-08',
+    cleared: true,
+    settled: true,
+    label: 'Heat',
+  });
+  const saved = schema.parse(paid);
+  const f = buildForecast(saved, day);
+  expect(f).toMatchObject({ start: 1000, bankBalance: 1000, pending: 0, safeToUse: 500 });
+  const row = balanceChecklist(saved, f)[0];
+  expect(row).toMatchObject({ included: true, amount: -67 });
+  expect(buildForecast(uncheck(saved, row), day)).toMatchObject({ start: 1000, events: [{ amount: -80 }] });
+});
+it('shows a paycheck before a bill on the same day even in arrived-only mode', () => {
+  const d = setup();
+  d.settings.countPaychecks = 'arrived';
+  d.incomes = [{ id: 'pay', name: 'Pay', amount: 250, cadence: { kind: 'monthly', day: 1 }, changes: [], weekend: 'none' }];
+  d.bills = [
+    {
+      id: 'b',
+      name: 'Heat',
+      amount: 80,
+      cadence: { kind: 'monthly', day: 1 },
+      autopay: false,
+      estimate: true,
+      weekend: 'none',
+    },
+  ];
+  const f = buildForecast(d, day);
+  expect(balanceChecklist(d, f).map((e) => e.amount)).toEqual([250, -80]);
+  expect(f.safeToUse).toBe(420);
 });
