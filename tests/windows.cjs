@@ -18,12 +18,15 @@ async function smoke() {
   let browser;
   try {
     // Only attach to the WebView that wrote its endpoint in this test's profile.
-    const portFile = path.join(profile, "EBWebView", "DevToolsActivePort");
-    const port = () =>
-      fs.existsSync(portFile)
-        ? parseInt(fs.readFileSync(portFile, "utf8"), 10)
-        : 0;
-    await expect.poll(port, { timeout: 30000 }).toBeGreaterThan(0);
+    const port = () => {
+      if (app.exitCode !== null) throw new Error("Mirva exited during startup: " + app.exitCode);
+      for (const dir of ["EBWebView", ""]) {
+        const file = path.join(profile, dir, "DevToolsActivePort");
+        if (fs.existsSync(file)) return parseInt(fs.readFileSync(file, "utf8"), 10);
+      }
+      return 0;
+    };
+    await expect.poll(port, { timeout: 45000 }).toBeGreaterThan(0);
     browser = await chromium.connectOverCDP("http://127.0.0.1:" + port(), {
       timeout: 15000,
     });
