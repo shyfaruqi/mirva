@@ -175,7 +175,7 @@ export default function Today() {
         <Row
           compact
           last
-          label={(household.link.viewer ? 'View only · ' : '') + household.link.provider}
+          label={(household.link.viewer ? 'View only · ' : '') + household.link.folder}
           sub={
             household.status === 'Folder checked'
               ? 'Folder checked ' + household.checkedAt

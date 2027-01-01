@@ -1,27 +1,15 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { history, type Provider } from '../core/household';
+import { history } from '../core/household';
 import { available, pickHouse, type Selected } from '../lib/folder';
 import { useStore } from '../state/store';
-import { CloudHousehold } from './CloudHousehold';
-import { Dropdown } from './Dropdown';
 import { Btn, Card, H2, T } from './kit';
 import { C, money } from './theme';
 
-const help: Record<Provider, string> = {
-  OneDrive: 'Sign in to OneDrive. For a shared folder, add a shortcut to My files first.',
-  'Google Drive': 'On Windows, sign in to Drive for desktop. Add the shared folder to My Drive.',
-  'iCloud Drive': 'Choose a folder under iCloud Drive. Windows needs iCloud for Windows.',
-  'Local folder': 'Choose a folder outside your synced drives to test on this computer.',
-};
-type Mode = 'create' | 'join' | 'view';
 type Preview = { folder: Selected; root?: string; label: string };
 export function Household() {
   const { household: h, data, portfolio, saving, demo } = useStore();
   const { link, running, status, checkedAt, conflicts } = h;
-  const [provider, setProvider] = useState<Provider>('OneDrive');
-  const [setup, setSetup] = useState(false);
-  const [mode, setMode] = useState<Mode>('create');
   const [preview, setPreview] = useState<Preview>();
   const [message, setMessage] = useState('');
   const [leaving, setLeaving] = useState(false);
@@ -44,36 +32,33 @@ export function Household() {
     }
   }
   async function choose() {
-    const folder = await pickHouse(link?.viewer ?? mode === 'view');
+    const folder = await pickHouse();
     const tree = await history(folder);
     if (link) return h.connectHouse(folder, link.provider, 'reconnect', data, tree.root);
-    if (mode === 'create') {
-      if ((await folder.list()).length) throw Error('Choose an empty folder. To open an existing household, choose Join.');
+    if (!tree.root) {
+      if ((await folder.list()).length)
+        throw Error('No Mirva budget found. Choose the family folder or an empty folder for a new budget.');
       setPreview({ folder, label: data.accountName ?? 'Checking' });
     } else {
-      if (!tree.root) throw Error('No household here yet. Check the folder and let your drive finish syncing.');
       const plan = await tree.latest();
       setPreview({ folder, root: tree.root, label: (plan.accountName ?? 'Checking') + ' · ' + plan.bills.length + ' bills' });
     }
   }
+  async function connect(mode: 'create' | 'join') {
+    if (!preview) return;
+    await h.connectHouse(preview.folder, 'Shared folder', mode, data, preview.root);
+    setPreview(undefined);
+  }
   return (
     <Card>
-      <H2 right={link?.viewer ? 'View only' : link ? 'Editor' : undefined}>Household sync</H2>
+      <H2 right={link?.viewer ? 'Read only' : undefined}>Household sync</H2>
       <View style={{ gap: 12 }}>
         {link ? (
           <>
-            <T weight="semibold">
-              {link.provider} · {link.folder}
-            </T>
+            <T weight="semibold">{link.folder}</T>
             <T size={13} muted>
               {portfolio.accounts[link.account]?.accountName ?? 'Checking'} ·{' '}
-              {running
-                ? 'Checking for changes…'
-                : link.cloud && status === 'Folder checked'
-                  ? 'Last synced'
-                  : link.cloud && status === 'Folder connected'
-                    ? 'Connected'
-                    : status || 'Waiting for drive'}
+              {running ? 'Checking folder…' : status || 'Waiting for drive'}
               {checkedAt && status === 'Folder checked' ? ' at ' + checkedAt : ''}
             </T>
             {!!conflicts.length && (
@@ -93,19 +78,15 @@ export function Household() {
               </>
             )}
             {!conflicts.length && <Btn kind="secondary" title="Check now" disabled={disabled} onPress={() => void h.sync()} />}
-            {!setup && link.cloud && <CloudHousehold />}
-            {!link.cloud && link.provider !== 'Local folder' && (
+            {!link.viewer && (
               <T muted size={13}>
-                In {link.provider}, share this folder with specific people. Grant view or edit access there. Each person chooses
-                Join in Mirva.
+                Share this folder with family through your drive. On each device, open Share plan and choose the same folder.
               </T>
             )}
             <T muted size={13}>
-              Mirva syncs after edits and checks for changes every 15 seconds while open.
+              Mirva checks for changes after edits and every 15 seconds while open.
             </T>
-            {!link.cloud && (
-              <Btn title="Reconnect folder" kind="secondary" disabled={disabled} onPress={() => void run(choose)} />
-            )}
+            <Btn title="Reconnect folder" kind="secondary" disabled={disabled} onPress={() => void run(choose)} />
             {leaving ? (
               <>
                 <T>Stop syncing and keep a local copy? Files in the folder stay shared. Unsent edits stay on this device.</T>
@@ -125,82 +106,47 @@ export function Household() {
               <Btn title="Disconnect" kind="secondary" disabled={disabled} onPress={() => setLeaving(true)} />
             )}
           </>
-        ) : !setup ? (
+        ) : !available ? (
+          <T muted>This browser cannot open folders. Use desktop Edge or Chrome, or exchange copies below.</T>
+        ) : demo ? (
+          <T muted>Exit the demo to connect a folder.</T>
+        ) : !preview ? (
           <>
-            <CloudHousehold manual={available ? () => setSetup(true) : undefined} />
-          </>
-        ) : preview ? (
-          <>
-            <T weight="semibold">
-              {preview.label} · {preview.folder.name}
+            <T>Choose your family’s shared folder to join. To start a new budget, choose an empty folder.</T>
+            <Btn title="Choose folder" disabled={disabled} onPress={() => void run(choose)} />
+            <T muted size={13}>
+              Use any folder your device can open, including OneDrive, Google Drive or iCloud Drive. Your drive handles sharing
+              and permissions.
             </T>
-            <T>
-              {mode === 'create'
-                ? 'Share ' +
-                  money(data.balance.amount) +
-                  ' in checking, all bills, cards and history for this account? Anyone with folder access can read these files.'
-                : 'This adds a separate account and stores a local copy. Your existing accounts stay separate.'}
-            </T>
-            <Btn
-              title={mode === 'create' ? 'Start sharing this account' : 'Join household'}
-              disabled={disabled}
-              onPress={() =>
-                void run(async () => {
-                  await h.connectHouse(preview.folder, provider, mode, data, preview.root);
-                  setPreview(undefined);
-                  setSetup(false);
-                })
-              }
-            />
-            <Btn kind="secondary" title="Cancel" onPress={() => setPreview(undefined)} />
           </>
         ) : (
           <>
-            <Dropdown
-              label="Storage"
-              value={provider}
-              options={Object.keys(help).map((value) => ({ value, label: value }))}
-              onChange={(v) => {
-                setProvider(v as Provider);
-                setMessage('');
-              }}
-            />
-            <T muted size={13}>
-              {help[provider]}
+            <T weight="semibold">
+              {preview.folder.name} · {preview.label}
             </T>
-            <Dropdown
-              label="Set up this device"
-              value={mode}
-              options={[
-                { label: 'Create a household', value: 'create' },
-                { label: 'Join as editor', value: 'join' },
-                { label: 'Join as viewer', value: 'view' },
-              ]}
-              onChange={(v) => {
-                setMode(v as Mode);
-                setMessage('');
-              }}
-            />
-            <T size={13}>
-              {mode === 'create'
-                ? 'Choose a new, empty folder just for this budget.'
-                : 'Choose the folder shared with you. Your drive permissions control access.'}
-            </T>
-            {demo && (
-              <T color={C.gold} size={13}>
-                Exit the demo before connecting a real folder.
-              </T>
+            {preview.root ? (
+              <>
+                <T>Join this household as a separate account on this device? Your other budgets stay private.</T>
+                <Btn title="Join household" disabled={disabled} onPress={() => void run(() => connect('join'))} />
+              </>
+            ) : (
+              <>
+                <T>
+                  This folder is empty. Save your {money(data.balance.amount)} balance, bills, cards and history here? Anyone
+                  with access can read the budget.
+                </T>
+                <T muted size={13}>
+                  Joining family? Wait for the budget to sync, then choose the folder again.
+                </T>
+                <Btn title="Start sharing this account" disabled={disabled} onPress={() => void run(() => connect('create'))} />
+              </>
             )}
-            <Btn
-              title={mode === 'create' ? 'Choose empty folder' : 'Choose shared folder'}
-              disabled={disabled}
-              onPress={() => void run(choose)}
-            />
             <Btn
               title="Cancel"
               kind="secondary"
+              disabled={working}
               onPress={() => {
-                setSetup(false);
+                setPreview(undefined);
                 setMessage('');
               }}
             />

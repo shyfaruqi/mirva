@@ -2,11 +2,12 @@ import { filePattern, type DirectoryAccess } from '../core/household';
 type Access = 'read' | 'readwrite';
 type Directory = FileSystemDirectoryHandle & {
   keys(): AsyncIterableIterator<string>;
+  requestPermission(options: { mode: Access }): Promise<PermissionState>;
   queryPermission(options: { mode: Access }): Promise<PermissionState>;
 };
 const browser = window as Window & { showDirectoryPicker?: (options: { mode: Access }) => Promise<Directory> };
 export const available = !!browser.showDirectoryPicker;
-export type Selected = DirectoryAccess & { keep: () => Promise<void> };
+export type Selected = DirectoryAccess & { keep: () => Promise<void>; canWrite: (probe: string) => Promise<boolean> };
 function handle(action: 'get' | 'put' | 'delete', dir?: Directory) {
   return new Promise<Directory | undefined>((resolve, reject) => {
     const open = indexedDB.open('mirva-household', 1);
@@ -36,6 +37,22 @@ function handle(action: 'get' | 'put' | 'delete', dir?: Directory) {
 function wrap(dir: Directory, viewer: boolean): Selected {
   return {
     name: dir.name,
+    async canWrite(probe) {
+      const options = { mode: 'readwrite' } as const;
+      const permission = await dir.queryPermission(options);
+      if (permission === 'denied' || (permission === 'prompt' && (await dir.requestPermission(options)) !== 'granted'))
+        return false;
+      // The browser grant alone cannot tell us whether the shared drive accepts writes.
+      try {
+        await dir.getFileHandle(probe, { create: true });
+      } catch (e) {
+        if (e instanceof DOMException && ['NotAllowedError', 'NoModificationAllowedError', 'SecurityError'].includes(e.name))
+          return false;
+        throw e;
+      }
+      await dir.removeEntry(probe);
+      return true;
+    },
     keep: async () => {
       await handle('put', dir);
     },
@@ -65,9 +82,9 @@ function wrap(dir: Directory, viewer: boolean): Selected {
     },
   };
 }
-export async function pickHouse(viewer: boolean) {
+export async function pickHouse() {
   if (!browser.showDirectoryPicker) throw Error('This device needs a browser with folder access.');
-  return wrap(await browser.showDirectoryPicker({ mode: viewer ? 'read' : 'readwrite' }), viewer);
+  return wrap(await browser.showDirectoryPicker({ mode: 'read' }), false);
 }
 export async function reopenHouse(viewer: boolean) {
   const dir = await handle('get');

@@ -53,9 +53,7 @@
           "backgroundColor": "#121313",
           "imageWidth": 180
         }
-      ],
-      "expo-web-browser",
-      "expo-secure-store"
+      ]
     ],
     "scheme": "mirva",
     "backgroundColor": "#121313",

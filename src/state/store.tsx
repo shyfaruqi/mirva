@@ -2,8 +2,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { useSyncExternalStoreWithSelector } from 'use-sync-external-store/with-selector';
-import { openCloud, type Cloud } from '../lib/drive';
-import { signOut } from '../lib/cloudAuth';
 import { single } from '../core/accounts';
 import { rollForward } from '../core/actions';
 import { today } from '../core/dates';
@@ -21,6 +19,7 @@ import {
   history,
   onDevice,
   publish,
+  sharedPlan,
   same,
   type Choice,
   type Conflict,
@@ -63,7 +62,6 @@ function createStore() {
   }
   function resetLink() {
     clearTimeout(timer);
-    if (link?.cloud) void signOut(link.cloud.service).catch(() => {});
     link = directory = undefined;
     conflicts = [];
     conflictPlan = undefined;
@@ -83,10 +81,9 @@ function createStore() {
   async function connectHouse(
     selected: Selected,
     provider: Provider,
-    mode: 'create' | 'join' | 'view' | 'reconnect',
+    mode: 'create' | 'join' | 'reconnect',
     expected: MirvaData,
     root?: string,
-    cloud?: Cloud,
   ) {
     if (!loaded || demo || busy || failure || running || actual.accounts[actual.active] !== expected)
       throw Error('Wait for changes to save and try again.');
@@ -95,13 +92,23 @@ function createStore() {
     running = true;
     notify();
     try {
+      if (mode === 'reconnect' && (!link || root !== link.root)) throw Error('Choose the original household folder.');
+      const viewer = !(await selected.canWrite('MirvaAccess-' + fresh() + '.txt'));
+      if (viewer && mode === 'create') throw Error('This folder is read-only. Choose a folder you can write to.');
       const tree = await history(selected);
       if (tree.root !== root || !valid()) throw Error('The folder or plan changed. Choose it again.');
-      const viewer = mode === 'view';
       if (mode === 'reconnect') {
         if (!link || root !== link.root) throw Error('Choose the original household folder.');
+        if (viewer && !link.viewer && !same(sharedPlan(start.accounts[link.account]), await tree.read(link.cursor)))
+          throw Error('This folder is now read-only. Restore write access to sync your unsaved changes.');
+        if (!valid()) throw Error('Plan changed. Try connecting again.');
         await selected.keep();
+        if (!valid()) throw Error('Plan changed. Try connecting again.');
         directory = selected;
+        if (link.viewer !== viewer || link.folder !== selected.name) {
+          link = { ...link, viewer, folder: selected.name };
+          change((p) => ({ ...p }), true);
+        }
         status = '';
         return;
       }
@@ -122,7 +129,7 @@ function createStore() {
       if (!valid()) throw Error('Plan changed. Join the saved folder to continue.');
       await selected.keep();
       if (!valid()) throw Error('Plan changed. Try joining again.');
-      link = { provider, root: root ?? id, cursor: id, account: next.active, folder: selected.name, viewer, cloud };
+      link = { provider, root: root ?? id, cursor: id, account: next.active, folder: selected.name, viewer };
       directory = selected;
       status = 'Folder connected';
       change(() => ({ ...next }), true);
@@ -146,7 +153,7 @@ function createStore() {
     running = true;
     notify();
     try {
-      directory ??= binding.cloud ? openCloud(binding.cloud, binding.viewer) : await reopenHouse(binding.viewer);
+      directory ??= await reopenHouse(binding.viewer);
       if (!directory) {
         status = 'Choose the folder again to resume sync.';
         return;

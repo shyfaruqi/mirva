@@ -29,6 +29,12 @@ const fs = require('node:fs'),
       await p.addInitScript((id) => {
         const open = indexedDB.open.bind(indexedDB);
         indexedDB.open = (name, ...args) => open(id + '-' + name, ...args);
+        if(id==='viewer'){
+          const query=FileSystemHandle.prototype.queryPermission;
+          FileSystemHandle.prototype.queryPermission=function(options){
+            return options?.mode==='readwrite'?Promise.resolve('denied'):query.call(this,options);
+          };
+        }
         window.showDirectoryPicker = async () =>
           (await navigator.storage.getDirectory()).getDirectoryHandle('family', { create: true });
       }, profile);
@@ -40,14 +46,9 @@ const fs = require('node:fs'),
       await p.getByLabel('Checking balance', { exact: true }).fill(s);
       await click(p, 'Save balance');
     }
-    async function join(p, role) {
+    async function join(p) {
       await click(p, 'Share');
-      await click(p, 'Use a folder instead');
-      await click(p, 'Storage');
-      await click(p, 'Google Drive');
-      await click(p, 'Set up this device');
-      await click(p, role);
-      await click(p, 'Choose shared folder');
+      await click(p, 'Choose folder');
       await click(p, 'Join household');
       await btn(p, 'Check now').waitFor();
       await p.goto(url);
@@ -57,14 +58,13 @@ const fs = require('node:fs'),
     await set(owner, '3456');
     await click(owner, 'Confirm my plan');
     await click(owner, 'Share');
-    await click(owner, 'Use a folder instead');
-    await click(owner, 'Choose empty folder');
+    await click(owner, 'Choose folder');
     await click(owner, 'Start sharing this account');
     await btn(owner, 'Check now').waitFor();
     console.log('created household');
     await owner.goto(url);
     const editor = await setup('second');
-    await join(editor, 'Join as editor');
+    await join(editor);
     await expect(editor.getByText(/Balance .3,456/).first()).toBeVisible();
     console.log('joined independent account');
     await click(editor, 'Update balance');
@@ -85,13 +85,13 @@ const fs = require('node:fs'),
     await expect(owner.getByText(/Balance .3,678/).first()).toBeVisible({ timeout: 7000 });
     console.log('automatic save, restart and pull passed');
     const viewer = await setup('viewer');
-    await join(viewer, 'Join as viewer');
+    await join(viewer);
     await expect(viewer.getByText(/Balance .3,678/).first()).toBeVisible();
     await expect(btn(viewer, 'Update balance')).toHaveCount(0);
     await click(viewer, 'Share');
     await click(viewer, 'Disconnect');
     await click(viewer, 'Stop syncing');
-    await btn(viewer, 'Use a folder instead').waitFor();
+    await btn(viewer, 'Choose folder').waitFor();
     console.log('viewer joined and disconnected');
   } finally {
     await browser.close();

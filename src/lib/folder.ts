@@ -1,13 +1,24 @@
 import { Directory, File } from 'expo-file-system';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { filePattern, type DirectoryAccess } from '../core/household';
-export type Selected = DirectoryAccess & { keep: () => Promise<void> };
+export type Selected = DirectoryAccess & { keep: () => Promise<void>; canWrite: (probe: string) => Promise<boolean> };
 export const available = true;
 const storageKey = 'mirva:household-directory';
 function wrap(dir: Directory, viewer: boolean): Selected {
   const files = new Map<string, File>();
   return {
     name: dir.name,
+    async canWrite(probe) {
+      // Directory pickers do not expose the drive's effective permissions.
+      let test: File;
+      try {
+        test = dir.createFile(probe, 'text/plain');
+      } catch {
+        return false;
+      }
+      await test.delete();
+      return true;
+    },
     keep: () => AsyncStorage.setItem(storageKey, dir.uri),
     async list() {
       files.clear();
@@ -29,8 +40,8 @@ function wrap(dir: Directory, viewer: boolean): Selected {
     },
   };
 }
-export async function pickHouse(viewer: boolean) {
-  return wrap(await Directory.pickDirectoryAsync(), viewer);
+export async function pickHouse() {
+  return wrap(await Directory.pickDirectoryAsync(), false);
 }
 export async function reopenHouse(viewer: boolean) {
   const uri = await AsyncStorage.getItem(storageKey);
