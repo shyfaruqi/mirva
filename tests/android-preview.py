@@ -26,6 +26,15 @@ def find(label, scroll=False):
         time.sleep(1)
         adb("shell", "uiautomator", "dump", "/sdcard/screen.xml")
         tree = ET.fromstring(adb("exec-out", "cat", "/sdcard/screen.xml"))
+        # The cold emulator can show a launcher ANR over a working app.
+        # Never dismiss a Mirva crash or an unrelated system prompt.
+        if any(n.get("text") in ("Pixel Launcher isn't responding", "Pixel Launcher isn’t responding")
+               for n in tree.iter("node")):
+            wait = next((n for n in tree.iter("node") if n.get("text") == "Wait"), None)
+            if wait is not None:
+                x, y, right, bottom = map(int, re.findall(r"\d+", wait.get("bounds")))
+                adb("shell", "input", "tap", str((x + right) // 2), str((y + bottom) // 2))
+                continue
         matches = []
         for node in tree.iter("node"):
             if any(label in map(str.strip, node.get(attr, "").split(","))
