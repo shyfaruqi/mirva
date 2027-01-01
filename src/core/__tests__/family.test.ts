@@ -260,10 +260,12 @@ it('checks a bill without subtracting it from checking twice and restores its es
   const visible = (today: string) =>
     balanceChecklist(saved, buildForecast(saved, today)).some((e) => e.key === row.key && e.included);
   expect(visible('2028-01-09')).toBe(true);
-  expect(visible('2028-01-10')).toBe(false);
+  expect(visible('2028-01-10')).toBe(true);
+  expect(visible('2028-01-11')).toBe(false);
   saved.settings.checkedDays = 2;
   expect(visible('2028-01-01')).toBe(true);
-  expect(visible('2028-01-02')).toBe(false);
+  expect(visible('2028-01-02')).toBe(true);
+  expect(visible('2028-01-03')).toBe(false);
   expect(buildForecast(saved, '2028-01-02').events.some((e) => e.key === row.key)).toBe(false);
   expect(buildForecast(uncheck(saved, row), day)).toMatchObject({ start: 1000, events: [{ amount: -80 }] });
 });

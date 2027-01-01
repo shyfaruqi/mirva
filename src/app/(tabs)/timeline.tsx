@@ -1,8 +1,8 @@
-import { recentlyChecked, type ChecklistRow } from '../../core/paychecks';
+import { firstHistoryMonth, paymentDates, recentlyChecked, checkedSince, type ChecklistRow } from '../../core/paychecks';
 import { CheckOff, ActualEntry } from '../../ui/CheckOff';
 import { useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
-import { addDays, daysInMonth, dayName, fmtDay, fromISO, monthName } from '../../core/dates';
+import { addMonths, addDays, daysInMonth, dayName, fmtDay, fromISO, monthName } from '../../core/dates';
 import { compareSchedule, type Period } from '../../core/forecast';
 import { useStore } from '../../state/store';
 import { BalanceChart, ChartLegend } from '../../ui/BalanceChart';
@@ -17,25 +17,27 @@ export default function Timeline() {
   const [mode, setMode] = useState<'period' | 'month' | 'list'>('month');
   const [editing, setEditing] = useState('');
   const [choice, setSelected] = useState(f.today);
-  const day = f.daily.find((d) => d.date === choice) ?? f.daily[0];
-  const selected = day.date;
-  const visible: ChecklistRow[] = [
-    ...f.events,
-    ...recentlyChecked(data, f).filter((e) => !f.events.some((x) => x.key === e.key)),
-  ].sort(compareSchedule);
+  const earliest = firstHistoryMonth(data, f.today);
+  const last = f.daily[f.daily.length - 1].date;
+  const selected = choice >= earliest + '-01' && choice <= last ? choice : f.today;
+  const day = f.daily.find((d) => d.date === selected);
+  const month = selected.slice(0, 7);
+  const adjacent = (offset: number) => addMonths(month + '-01', offset);
+  const canMove = (offset: number) => adjacent(offset) >= earliest + '-01' && adjacent(offset) <= last;
+  const checked = recentlyChecked(data, f, mode === 'month' ? undefined : checkedSince(data, f.today));
+  const scheduled = new Set(f.events.map((e) => e.key));
+  const visible: ChecklistRow[] = [...f.events, ...checked.filter((e) => !scheduled.has(e.key))].sort(compareSchedule);
+  const dates = (e: ChecklistRow) => (e.included ? [e.date, e.due, e.paidOn!] : [e.date]);
   const events =
     mode === 'month'
-      ? visible.filter((e) => e.date === selected)
+      ? visible.filter((e) => dates(e).includes(selected))
       : visible.map((e) => (e.overdueFrom ? { ...e, date: e.overdueFrom } : e));
-  const months = [...new Set(f.daily.map((d) => d.date.slice(0, 7)))];
-  const month = selected.slice(0, 7);
-  const index = months.indexOf(month);
   const first = month + '-01';
   const start = fromISO(first);
   const length = daysInMonth(start.getFullYear(), start.getMonth());
   const byDate = new Map(f.daily.map((d) => [d.date, d]));
-  const credits = new Set(visible.filter((e) => e.amount > 0).map((e) => e.date));
-  const debits = new Set(visible.filter((e) => e.amount < 0).map((e) => e.date));
+  const credits = new Set(visible.filter((e) => e.amount > 0).flatMap(dates));
+  const debits = new Set(visible.filter((e) => e.amount < 0).flatMap(dates));
   const calendar = (
     <Card pad={12}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -58,15 +60,15 @@ export default function Timeline() {
             <Pressable
               key={offset}
               accessibilityRole="button"
-              disabled={!months[index + offset]}
+              disabled={!canMove(offset)}
               accessibilityLabel={offset < 0 ? 'Previous month' : 'Next month'}
-              onPress={() => setSelected(months[index + offset] + '-01')}
+              onPress={() => setSelected(adjacent(offset))}
               style={{
                 width: 44,
                 height: 44,
                 alignItems: 'center',
                 justifyContent: 'center',
-                opacity: months[index + offset] ? 1 : 0.25,
+                opacity: canMove(offset) ? 1 : 0.25,
               }}
             >
               <T size={26} color={C.gold}>
@@ -89,19 +91,22 @@ export default function Timeline() {
           const date = addDays(first, i);
           const d = byDate.get(date);
           const active = date === selected;
+          const enabled = date <= last;
           const incoming = credits.has(date),
             outgoing = debits.has(date);
           return (
             <Pressable
               key={date}
-              disabled={!d}
+              disabled={!enabled}
               accessibilityRole="button"
-              accessibilityState={{ selected: active, disabled: !d }}
+              accessibilityState={{ selected: active, disabled: !enabled }}
               accessibilityLabel={
                 fmtDay(date) +
                 (d
                   ? ' closes ' + money(d.balance) + (incoming ? ', income' : '') + (outgoing ? ', payments' : '')
-                  : ', outside forecast')
+                  : enabled
+                    ? ', history' + (incoming ? ', income' : '') + (outgoing ? ', payments' : '')
+                    : ', outside forecast')
               }
               onPress={() => setSelected(date)}
               style={{
@@ -109,7 +114,7 @@ export default function Timeline() {
                 minHeight: wide ? 66 : 46,
                 alignItems: 'center',
                 justifyContent: 'center',
-                opacity: d ? 1 : 0.33,
+                opacity: enabled ? 1 : 0.33,
                 borderRadius: 9,
                 borderWidth: 1,
                 borderColor: active ? C.gold : C.surface,
@@ -147,7 +152,7 @@ export default function Timeline() {
         </T>
       </View>
       <T muted size={12} style={{ marginTop: 6 }}>
-        Choose a date to see activity. Dimmed days are outside your {f.daily.length}-day forecast.
+        Choose a date to see activity. Past dates show checked items without estimating past balances.
       </T>
     </Card>
   );
@@ -217,8 +222,8 @@ export default function Timeline() {
         {mode === 'month' && <View style={wide ? { flex: 1.5 } : undefined}>{calendar}</View>}
         <View style={wide && mode === 'month' ? { flex: 1 } : undefined}>
           <Card pad={14}>
-            <H2>{mode === 'month' ? fmtDay(selected) : 'Upcoming transactions'}</H2>
-            {mode === 'month' && (
+            <H2>{mode === 'month' ? fmtDay(selected) : 'Recent and upcoming'}</H2>
+            {mode === 'month' && day && (
               <View style={{ marginVertical: 10 }}>
                 <T muted size={13}>
                   Projected end of day
@@ -234,12 +239,14 @@ export default function Timeline() {
             {events.length === 0 ? (
               <T muted>
                 {mode === 'month'
-                  ? 'No payments or income scheduled for this day.'
+                  ? day
+                    ? 'No payments or income scheduled for this day.'
+                    : 'No checked items for this day.'
                   : 'Nothing scheduled yet. Add bills or income to get started.'}
               </T>
             ) : (
               <T muted size={12}>
-                Each amount shows the balance after it posts.
+                Checked items are already included in your balance.
               </T>
             )}
             {events.map((e, i) => {
@@ -272,16 +279,20 @@ export default function Timeline() {
                     <Row
                       struck={e.included}
                       label={e.label}
-                      sub={`${low ? 'Lowest point · ' : ''}${e.sub}${e.estimate ? ' · estimate' : ''}`}
+                      sub={
+                        e.included
+                          ? paymentDates(e)
+                          : `${low ? 'Lowest point · ' : ''}${e.sub}${e.estimate ? ' · estimate' : ''}`
+                      }
                       left={
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                           <CheckOff event={e} />
                           <View style={{ width: 40, alignItems: 'center' }}>
                             <T muted size={11}>
-                              {dayName(e.date).toUpperCase()}
+                              {dayName(mode === 'month' ? selected : e.date).toUpperCase()}
                             </T>
                             <T weight="semibold" size={16}>
-                              {String(fromISO(e.date).getDate())}
+                              {String(fromISO(mode === 'month' ? selected : e.date).getDate())}
                             </T>
                           </View>
                         </View>
@@ -306,7 +317,7 @@ export default function Timeline() {
                         </Pressable>
                       }
                       last={i === events.length - 1}
-                      accessibilityLabel={`${fmtDay(e.date)}, ${e.label}, ${money(e.amount, { sign: true })}${e.included ? '' : ', balance after ' + money(e.balanceAfter)}`}
+                      accessibilityLabel={`${fmtDay(mode === 'month' ? selected : e.date)}, ${e.included ? paymentDates(e) + ', ' : ''}${e.label}, ${money(e.amount, { sign: true })}${e.included ? '' : ', balance after ' + money(e.balanceAfter)}`}
                     />
                     {!e.included && editing === e.key && <ActualEntry event={e} close={() => setEditing('')} />}
                   </View>

@@ -1,84 +1,34 @@
-import { upcomingChecks } from '../core/paychecks';
 import { useState } from 'react';
-import { setBalance, markPaid } from '../core/actions';
-import { validMoney, total } from '../core/money';
+import { setBalance } from '../core/actions';
+import { validMoney } from '../core/money';
 import { useStore } from '../state/store';
-import { Btn, Field, T, Toggle, Card, H2 } from '../ui/kit';
-import { money, parseMoney } from '../ui/theme';
+import { Btn, Card, Field } from './kit';
+import { parseMoney } from './theme';
 
 export function BalanceEditor({ close }: { close: () => void }) {
-  const { data, forecast, update, todayISO } = useStore();
+  const { data, update } = useStore();
   const [text, setText] = useState(data.balance.amount ? String(data.balance.amount) : '');
-  const [ids, setIds] = useState<string[]>([]);
-  const pending = data.payments.filter((p) => !p.cleared);
-  const due = [
-    ...forecast.events.filter((e) => e.date === todayISO && e.type !== 'spending' && e.type !== 'income'),
-    ...upcomingChecks(data, todayISO).filter((e) => e.date === todayISO),
-  ];
-  const toggle = (id: string) => setIds((old) => (old.includes(id) ? old.filter((k) => k !== id) : [...old, id]));
-  const left = total(
-    pending.filter((p) => !p.incoming && p.targetType !== 'income' && !ids.includes(p.id)).map((p) => p.amount),
-  );
-  const save = () => {
-    update((d, t) => {
-      for (const e of due) {
-        if (e.type === 'spending' || !ids.includes(e.key)) continue;
-        d = markPaid(d, {
-          targetId: e.refId,
-          targetType: e.type,
-          dueDate: e.due,
-          amount: Math.abs(e.amount),
-          paidOn: t,
-          cleared: true,
-          label: e.label,
-        });
-      }
-      return setBalance(d, parseMoney(text), t, ids);
-    });
-    close();
-  };
   return (
-    <Card>
+    <Card style={{ gap: 12 }}>
       <Field
         label="Checking balance"
+        currency="signed"
         value={text}
         onChangeText={setText}
         keyboard="decimal-pad"
         big
-        placeholder="$0"
+        placeholder="0.00"
         autoFocus
       />
-      <T muted>Check what’s already in this balance.</T>
-      {pending.length > 0 && (
-        <Card>
-          <H2>Included in this balance?</H2>
-          {pending.map((p) => (
-            <Toggle
-              key={p.id}
-              label={p.label ?? p.targetId}
-              sub={p.paidOn + ' · ' + money(p.amount)}
-              value={ids.includes(p.id)}
-              onChange={() => toggle(p.id)}
-            />
-          ))}
-        </Card>
-      )}
-      {due.length > 0 && (
-        <Card>
-          <H2>Bills and incoming pay already included?</H2>
-          {due.map((e) => (
-            <Toggle
-              key={e.key}
-              label={e.label}
-              sub={e.due + ' · ' + money(e.amount, { sign: true })}
-              value={ids.includes(e.key)}
-              onChange={() => toggle(e.key)}
-            />
-          ))}
-        </Card>
-      )}
-      {left > 0 && <T weight="semibold">{'After pending debits · ' + money(total([parseMoney(text), -left]))}</T>}
-      <Btn title="Save balance" onPress={save} disabled={!validMoney(text, true)} />
+      <Btn
+        title="Save balance"
+        disabled={!validMoney(text, true)}
+        onPress={() => {
+          if (!validMoney(text, true)) return;
+          update((d, t) => setBalance(d, parseMoney(text), t, []));
+          close();
+        }}
+      />
       <Btn kind="secondary" title="Cancel" onPress={close} />
     </Card>
   );

@@ -2,14 +2,17 @@ import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import Svg, { Circle, Path, Text as SvgText } from 'react-native-svg';
 import { useState } from 'react';
+import { moveToSavings } from '../../core/actions';
+import { total as sum, validMoney } from '../../core/money';
+import { Dropdown } from '../../ui/Dropdown';
 import { savingsTotal } from '../../core/advice';
 import { addMonths, fmtMonthYear, monthName } from '../../core/dates';
 import { useStore } from '../../state/store';
-import { Btn, Card, H2, IconBtn, Progress, Screen, T } from '../../ui/kit';
-import { C, money } from '../../ui/theme';
+import { Btn, Card, Field, H2, IconBtn, Progress, Screen, T } from '../../ui/kit';
+import { C, money, parseMoney } from '../../ui/theme';
 
 export default function Savings() {
-  const { data, todayISO } = useStore();
+  const { data, todayISO, viewOnly, portfolio } = useStore();
   const total = savingsTotal(data);
   const hist = [...data.savings.history].sort((a, b) => (a.month < b.month ? -1 : 1)).slice(-6);
   const prev = hist.length >= 2 ? hist[hist.length - 2].total : null;
@@ -40,6 +43,12 @@ export default function Savings() {
         </T>
       </View>
 
+      {!viewOnly &&
+        (data.savings.accounts.length ? (
+          <SavingsTransfer key={portfolio.active} />
+        ) : (
+          <Btn title="Add savings account" onPress={() => router.push({ pathname: '/edit', params: { kind: 'account' } })} />
+        ))}
       {hist.length >= 2 ? (
         <Card pad={14}>
           <H2>{`Growth since ${monthName(Number(hist[0].month.slice(5)) - 1)}`}</H2>
@@ -112,7 +121,7 @@ export default function Savings() {
             </Pressable>
           }
         >
-          Accounts
+          Savings accounts
         </H2>
         {data.savings.accounts.map((a) => (
           <View key={a.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 }}>
@@ -133,11 +142,98 @@ export default function Savings() {
         ))}
         {data.savings.accounts.length === 0 ? (
           <T muted size={13}>
-            Add your savings account so Mirva can compare its rate with your loans.
+            Enter your current savings balance here. It won’t affect checking.
           </T>
         ) : null}
       </Card>
     </Screen>
+  );
+}
+
+function SavingsTransfer() {
+  const { data, update, saving, forecast } = useStore();
+  const { accounts, goals } = data.savings;
+  const [open, setOpen] = useState(false);
+  const [destination, select] = useState(accounts[0].id);
+  const [goalId, allocate] = useState('');
+  const [raw, enter] = useState('');
+  const account = accounts.find((a) => a.id === destination);
+  const goal = goals.find((g) => g.id === goalId);
+  const amount = parseMoney(raw);
+  const remaining = goal ? sum([goal.target, -goal.saved]) : 0;
+  const valid =
+    validMoney(raw) &&
+    amount > 0 &&
+    account &&
+    amount <= data.balance.amount &&
+    sum([account.balance, amount]) <= 1e10 &&
+    (!goalId || (goal && amount <= remaining));
+  const close = () => {
+    setOpen(false);
+    enter('');
+    allocate('');
+  };
+  if (!open) return <Btn title="Move to savings" onPress={() => setOpen(true)} />;
+  return (
+    <Card style={{ gap: 12 }}>
+      <H2>Move to savings</H2>
+      <T muted size={13}>
+        Record a transfer you’ve made at your bank. This changes both balances in Mirva only.
+      </T>
+      <T>
+        {data.accountName ?? 'Checking'} · {money(data.balance.amount)}
+      </T>
+      <Dropdown
+        label="To savings account"
+        options={accounts.map((a) => ({ value: a.id, label: a.name + ' · ' + money(a.balance) }))}
+        value={destination}
+        onChange={select}
+      />
+      {!!goals.length && (
+        <Dropdown
+          label="Put toward a goal"
+          value={goalId}
+          onChange={allocate}
+          options={[
+            { value: '', label: 'No specific goal' },
+            ...goals
+              .filter((g) => g.target > g.saved)
+              .map((g) => ({ value: g.id, label: g.name + ' · ' + money(sum([g.target, -g.saved])) + ' left' })),
+          ]}
+        />
+      )}
+      <Field
+        label="Transfer amount"
+        value={raw}
+        onChangeText={enter}
+        currency="positive"
+        keyboard="decimal-pad"
+        placeholder="0.00"
+      />
+      {amount > data.balance.amount ? (
+        <T color={C.red}>More than your checking balance.</T>
+      ) : goal && amount > remaining ? (
+        <T color={C.red}>Only {money(remaining)} left on this goal.</T>
+      ) : valid && account ? (
+        <View style={{ gap: 6 }}>
+          <T>Checking after transfer · {money(sum([data.balance.amount, -amount]))}</T>
+          <T>
+            {account.name} after transfer · {money(sum([account.balance, amount]))}
+          </T>
+          {amount > forecast.safeToUse && <T color={C.gold}>This uses money set aside for bills or your safety buffer.</T>}
+        </View>
+      ) : null}
+      <Btn
+        title="Record transfer"
+        disabled={saving || !valid}
+        onPress={() => {
+          if (!valid) return;
+          update((d, t) => moveToSavings(d, destination, goalId, amount, t));
+          close();
+        }}
+      />
+      <Btn kind="secondary" title="Cancel" onPress={close} />
+    </Card>
   );
 }
 

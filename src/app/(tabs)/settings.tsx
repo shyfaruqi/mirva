@@ -97,7 +97,7 @@ export default function Settings() {
         </View>
         <Row
           label="Keep checked items"
-          sub="After you check them off"
+          sub="Days to look back on Today"
           right={
             <Stepper
               value={s.checkedDays ?? 10}
@@ -193,7 +193,7 @@ export default function Settings() {
 
       <Card pad={14}>
         <H2>Sharing and backup</H2>
-        <Row label="Share plan" sub="Household sync, summary or file" onPress={() => go('/share')} right={chevron} />
+        <Row label="Share plan" sub="Share a folder or import a copy" onPress={() => go('/share')} right={chevron} />
         <Row
           label="Backup and Excel"
           sub="Save a backup file and an Excel workbook, or restore"

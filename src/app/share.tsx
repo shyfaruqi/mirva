@@ -1,48 +1,22 @@
 import { useState } from 'react';
 import { Platform, Share } from 'react-native';
-import { linkedCard } from '../core/cards';
+import { folderInvitation } from '../core/folderInvite';
 import { backupJson } from '../core/exporter';
 import { rollForward } from '../core/actions';
 import { decode } from '../core/schema';
-import { fmtDay, toISO } from '../core/dates';
 import type { MirvaData } from '../core/types';
 import { pickTextFile, saveFile } from '../lib/files';
 import { readRevision } from '../core/household';
 import { Household } from '../ui/Household';
 import { useStore } from '../state/store';
-import { Btn, Card, H2, Row, Screen, T } from '../ui/kit';
+import { Btn, Card, Field, H2, Row, Screen, T } from '../ui/kit';
 import { money } from '../ui/theme';
 import { router } from 'expo-router';
 
 export default function SharePlan() {
-  const { data, forecast: f, change, todayISO, demo } = useStore();
+  const { data, household, change, todayISO, demo } = useStore();
   const [preview, setPreview] = useState<MirvaData>();
   const [status, setStatus] = useState('');
-  const summary =
-    (data.bills.some((b) => b.cardSource && !linkedCard(b, data.cards))
-      ? 'Incomplete forecast · unassigned card bills. '
-      : '') +
-    'Mirva · ' +
-    (data.reviewed && toISO(new Date(data.balance.asOf)) === todayISO ? 'Available' : 'Estimate') +
-    ' ' +
-    money(f.safeToUse) +
-    (f.nextPayday ? ' until ' + fmtDay(f.nextPayday.date) : ' over ' + data.settings.horizonDays + ' days') +
-    '. Checking ' +
-    money(f.bankBalance) +
-    '. Keep ' +
-    money(f.keep) +
-    ' for bills and buffer' +
-    (f.pending ? ', plus ' + money(f.pending) + ' waiting to clear.' : '.') +
-    (f.shortfall ? ' Short ' + money(f.shortfall.amount) + ' on ' + fmtDay(f.shortfall.date) + '.' : '') +
-    '\nUnpaid ' +
-    (f.safeUntil ? 'through ' + fmtDay(f.safeUntil) : 'in the forecast') +
-    ' · ' +
-    (f.keepItems
-      .map((e) => e.label + ' ' + money(-e.amount) + ' (' + (e.overdue ? 'overdue' : fmtDay(e.due)) + ')')
-      .join(', ') || 'None') +
-    '. Balance updated ' +
-    toISO(new Date(data.balance.asOf)) +
-    '.';
   async function run(task: () => Promise<void>) {
     setStatus('');
     try {
@@ -68,24 +42,9 @@ export default function SharePlan() {
   return (
     <Screen title="Share plan" back="Back">
       <Household />
+      {household.link && !demo && <InviteFolder key={household.link.root} folder={household.link.folder} />}
       <Card>
-        <H2>Summary only</H2>
-        <T>{summary}</T>
-        <Btn
-          title={Platform.OS === 'web' ? 'Copy summary' : 'Share summary'}
-          icon="share"
-          onPress={() =>
-            run(async () => {
-              if (Platform.OS === 'web') {
-                await navigator.clipboard.writeText(summary);
-                setStatus('Summary copied.');
-              } else await Share.share({ message: summary });
-            })
-          }
-        />
-      </Card>
-      <Card>
-        <H2>Send a copy</H2>
+        <H2>Separate copies</H2>
         <T muted>
           Includes the active account’s balances, commitments and full history in plain text. Share only with people you trust.
           Import a backup or an earlier household revision as a separate copy.
@@ -148,5 +107,55 @@ export default function SharePlan() {
         </Card>
       )}
     </Screen>
+  );
+}
+function InviteFolder({ folder }: { folder: string }) {
+  const [link, setLink] = useState('');
+  const [status, setStatus] = useState('');
+  const message = folderInvitation(link);
+  const web = Platform.OS === 'web';
+  const share = !web || typeof navigator.share === 'function';
+  async function send(copy: boolean) {
+    setStatus('');
+    if (!message) return;
+    try {
+      if (copy) {
+        await navigator.clipboard.writeText(message);
+        setStatus('Invitation copied.');
+      } else if (web) await navigator.share({ title: 'Mirva household', text: message });
+      else await Share.share({ message });
+    } catch (e) {
+      if (!(e instanceof Error && e.name === 'AbortError'))
+        setStatus('Could not share this link. Check your device permissions.');
+    }
+  }
+  return (
+    <Card style={{ gap: 12 }}>
+      <H2>Invite family</H2>
+      <T>In your drive, share “{folder}” with the people you choose, then copy its folder link.</T>
+      <Field
+        label="Folder link"
+        value={link}
+        onChangeText={(s) => {
+          setLink(s);
+          setStatus('');
+        }}
+        placeholder="https://…"
+      />
+      {!!link && !message && <T muted>Paste the full HTTPS sharing link, not a local file path.</T>}
+      <T muted size={13}>
+        The invitation includes the link and joining instructions. Anyone with folder access can see your budget.
+      </T>
+      {share && <Btn title="Share folder link" disabled={!message} icon="share" onPress={() => void send(false)} />}
+      {web && (
+        <Btn
+          title="Copy invitation"
+          kind={share ? 'secondary' : undefined}
+          disabled={!message}
+          onPress={() => void send(true)}
+        />
+      )}
+      {!!status && <T>{status}</T>}
+    </Card>
   );
 }

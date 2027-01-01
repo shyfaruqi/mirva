@@ -78,11 +78,6 @@ export function Household() {
               </>
             )}
             {!conflicts.length && <Btn kind="secondary" title="Check now" disabled={disabled} onPress={() => void h.sync()} />}
-            {!link.viewer && (
-              <T muted size={13}>
-                Share this folder with family through your drive. On each device, open Share plan and choose the same folder.
-              </T>
-            )}
             <T muted size={13}>
               Mirva checks for changes after edits and every 15 seconds while open.
             </T>
@@ -112,7 +107,7 @@ export function Household() {
           <T muted>Exit the demo to connect a folder.</T>
         ) : !preview ? (
           <>
-            <T>Choose your family’s shared folder to join. To start a new budget, choose an empty folder.</T>
+            <T>To invite family, choose an empty folder in your synced drive. To join, choose the folder shared with you.</T>
             <Btn title="Choose folder" disabled={disabled} onPress={() => void run(choose)} />
             <T muted size={13}>
               Use any folder your device can open, including OneDrive, Google Drive or iCloud Drive. Your drive handles sharing
