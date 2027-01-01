@@ -17,7 +17,7 @@ import { Btn, Card, H2, IconBtn, Note, Row, Screen, T, useWide } from '../../ui/
 import { C, money } from '../../ui/theme';
 
 export default function Today() {
-  const { data, forecast: f, toggleDemo, update, todayISO, demo, portfolio } = useStore();
+  const { data, forecast: f, toggleDemo, update, todayISO, demo, portfolio, household, viewOnly } = useStore();
   const wide = useWide();
 
   const share = () => router.push('/share');
@@ -50,7 +50,7 @@ export default function Today() {
         </T>
       </View>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Btn kind="secondary" title="Add bill" icon="plus" onPress={addBill} />
+        {!viewOnly && <Btn kind="secondary" title="Add bill" icon="plus" onPress={addBill} />}
         <Btn kind="secondary" title="Share" icon="share" onPress={share} />
       </View>
     </View>
@@ -60,8 +60,8 @@ export default function Today() {
         <Logo size={34} />
       </View>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <IconBtn icon="plus" label="Add bill" onPress={addBill} />
-        <IconBtn icon="share" label="Share today's number" onPress={share} />
+        {!viewOnly && <IconBtn icon="plus" label="Add bill" onPress={addBill} />}
+        <IconBtn icon="share" label="Share plan" onPress={share} />
       </View>
     </View>
   );
@@ -171,9 +171,22 @@ export default function Today() {
       <Line label="Keep for upcoming bills" value={money(reserved)} color={C.gold} />
       <Line label="Safety buffer" value={money(f.floor)} />
       {!!f.pending && <Line label="Pending payments" value={money(-f.pending)} />}
+      {household.link?.account === portfolio.active && (
+        <Row
+          compact
+          last
+          label={(household.link.viewer ? 'View only · ' : '') + household.link.provider}
+          sub={
+            household.status === 'Folder checked'
+              ? 'Folder checked ' + household.checkedAt
+              : household.status || 'Waiting for drive'
+          }
+          onPress={share}
+        />
+      )}
       {stale && <T color={C.gold}>Refresh your balance to confirm expected activity.</T>}
       {incomplete && <T color={C.gold}>Some card charges aren’t included yet. Choose their cards in Bills.</T>}
-      {editor ?? <Btn title="Update balance" onPress={() => setEditing(true)} style={{ marginTop: 12 }} />}
+      {!viewOnly && (editor ?? <Btn title="Update balance" onPress={() => setEditing(true)} style={{ marginTop: 12 }} />)}
     </Card>
   );
 
@@ -187,7 +200,9 @@ export default function Today() {
     <Card>
       <H2 right={'Next ' + Math.min(30, horizon) + ' days'}>Coming up</H2>
       <T muted size={13}>
-        Check what’s already in your bank balance. Tap an amount to change it for this date.
+        {viewOnly
+          ? 'Checked items are already in the bank balance.'
+          : 'Check what’s already in your bank balance. Tap an amount to change it for this date.'}
       </T>
       {!checklist.length && <T muted>No income or bills due.</T>}
       {checklist.map((e) => (

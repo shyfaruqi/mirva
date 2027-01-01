@@ -33,7 +33,7 @@ one number: **how much is safe to use today.**
 - **Budget vs. actual.** Tap an amount to settle that occurrence or make a partial payment. Compare completed items by category and due month. Card repayments are separate from purchases.
 - **Calendar.** Pick a date to see payments, income and the closing balance. Paychecks count before bills on the same day. Hover over the forecast or tap it for details.
 - **Paste bills.** Paste one per line, such as `Rent $1200 due on the 1st`, or copy spreadsheet rows including the Bill, Day, Cash and card column headings. Review before importing. Card charges are listed separately from checking payments. For a loan, include the balance and payments left or switch an unused monthly cash bill to Loan.
-- **Shared folders.** Invite family members through OneDrive, Google Drive or iCloud Drive. In a compatible desktop browser, choose a synced folder in Share plan, save a revision and check for updates. Elsewhere, use the system file picker. Review and import a copy as a new account. There is no automatic cross-device merge.
+- **Household sync.** Use Share plan → Set up household to sync one checking account through a dedicated OneDrive or Google Drive folder. The drive app handles sign-in, invitations and delivery. See [household setup and local testing](docs/HOUSEHOLD.md).
 - **Bank linking (optional, later):** for people who want balances filled in automatically.
 
 - **Backup and Excel:** save a backup file and an Excel workbook (Budget vs actual, Summary, Bills, Cards,

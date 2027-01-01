@@ -7,16 +7,15 @@ import { decode } from '../core/schema';
 import { fmtDay, toISO } from '../core/dates';
 import type { MirvaData } from '../core/types';
 import { pickTextFile, saveFile } from '../lib/files';
-import { canConnect, connect, type Folder } from '../lib/folder';
+import { readRevision } from '../core/household';
+import { Household } from '../ui/Household';
 import { useStore } from '../state/store';
 import { Btn, Card, H2, Row, Screen, T } from '../ui/kit';
-import { C, money } from '../ui/theme';
+import { money } from '../ui/theme';
 import { router } from 'expo-router';
 
 export default function SharePlan() {
   const { data, forecast: f, change, todayISO, demo } = useStore();
-  const [folder, setFolder] = useState<Folder>();
-  const [files, setFiles] = useState<string[]>([]);
   const [preview, setPreview] = useState<MirvaData>();
   const [status, setStatus] = useState('');
   const summary =
@@ -57,12 +56,18 @@ export default function SharePlan() {
     }
   }
   function inspect(text: string) {
+    const saved = readRevision(text);
+    if (saved) {
+      setPreview(rollForward(saved, todayISO));
+      return;
+    }
     const p = decode(text);
     if (p.accounts.length !== 1) throw new Error('Choose a single plan');
     setPreview(rollForward(p.accounts[0], todayISO));
   }
   return (
     <Screen title="Share plan" back="Back">
+      <Household />
       <Card>
         <H2>Summary only</H2>
         <T>{summary}</T>
@@ -83,7 +88,7 @@ export default function SharePlan() {
         <H2>Send a copy</H2>
         <T muted>
           Includes the active account’s balances, commitments and full history in plain text. Share only with people you trust.
-          Imports create a separate copy.
+          Import a backup or an earlier household revision as a separate copy.
         </T>
         <Btn
           title="Export this plan"
@@ -101,63 +106,6 @@ export default function SharePlan() {
             })
           }
         />
-      </Card>
-      <Card>
-        <H2>Shared folder</H2>
-        <T muted>
-          Invite your household to a dedicated OneDrive, Google Drive or iCloud Drive folder. Your drive provider syncs the
-          files. Save a new copy after edits and review incoming versions here. Changes are never merged automatically.
-        </T>
-        {canConnect ? (
-          <>
-            <Btn
-              title={folder ? 'Change folder' : 'Choose synced folder'}
-              onPress={() =>
-                run(async () => {
-                  const next = await connect();
-                  setFiles(await next.list());
-                  setFolder(next);
-                })
-              }
-            />
-            {folder && (
-              <>
-                <T>{folder.name}</T>
-                <Btn
-                  title="Save new revision"
-                  disabled={demo}
-                  onPress={() =>
-                    run(async () => {
-                      await folder.write(backupJson(data));
-                      setFiles(await folder.list());
-                      setStatus('Revision saved to folder.');
-                    })
-                  }
-                />
-                <Btn
-                  title="Check for updates"
-                  kind="secondary"
-                  onPress={() => run(async () => setFiles(await folder.list()))}
-                />
-                {files.map((name) => (
-                  <Row
-                    key={name}
-                    label={name.slice(name.indexOf('-') + 1).slice(0, 19)}
-                    sub="Review revision"
-                    onPress={() =>
-                      run(async () => {
-                        setPreview(undefined);
-                        inspect(await folder.read(name));
-                      })
-                    }
-                  />
-                ))}
-              </>
-            )}
-          </>
-        ) : (
-          <T color={C.gold}>Use Export and Import above with the shared folder in your file picker.</T>
-        )}
       </Card>
       {!!status && <T>{status}</T>}
       {preview && (

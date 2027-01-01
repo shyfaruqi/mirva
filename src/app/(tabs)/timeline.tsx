@@ -10,7 +10,7 @@ import { Card, Chip, H2, Row, Pill, Screen, Segmented, T, useWide } from '../../
 import { C, cashColor, money } from '../../ui/theme';
 
 export default function Timeline() {
-  const { forecast: f, data, update } = useStore();
+  const { forecast: f, data, update, viewOnly } = useStore();
   const max = Math.max(1, ...f.periods.map((p) => Math.max(p.moneyIn, p.moneyOut)));
 
   const wide = useWide();
@@ -288,7 +288,7 @@ export default function Timeline() {
                       }
                       right={
                         <Pressable
-                          disabled={e.included || e.amount === 0}
+                          disabled={viewOnly || e.included || e.amount === 0}
                           onPress={() => setEditing(e.key === editing ? '' : e.key)}
                           accessibilityLabel={'Change payment for ' + e.label}
                           style={{ alignItems: 'flex-end' }}

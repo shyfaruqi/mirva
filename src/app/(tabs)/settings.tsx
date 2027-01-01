@@ -193,7 +193,7 @@ export default function Settings() {
 
       <Card pad={14}>
         <H2>Sharing and backup</H2>
-        <Row label="Share plan" sub="Summary, file or shared folder" onPress={() => go('/share')} right={chevron} />
+        <Row label="Share plan" sub="Household sync, summary or file" onPress={() => go('/share')} right={chevron} />
         <Row
           label="Backup and Excel"
           sub="Save a backup file and an Excel workbook, or restore"
@@ -205,7 +205,8 @@ export default function Settings() {
       <Card pad={14}>
         <H2>Privacy</H2>
         <T muted size={13}>
-          Mirva saves your plan locally. Device backups may include it. Exported files are unencrypted.
+          Mirva saves locally. Optional household sync writes readable copies to your chosen folder. Exports and device backups
+          can also contain your plan.
         </T>
         {(Platform.OS === 'android' || Platform.OS === 'ios') && (
           <Row

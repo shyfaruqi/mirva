@@ -26,6 +26,14 @@ copy under its own policies. Export files are unencrypted and may contain
 financial details. Use a private destination. Temporary files can remain
 in the app cache. Opening this policy in a browser connects to GitHub.
 
+If you enable household sync, Mirva remembers the folder you select and
+automatically reads budget revisions while the app is active. Editors also
+write new revisions there. Files contain that account’s financial details
+and history in plain text. Your drive provider handles delivery and access.
+Anyone with folder access can retain a copy. Disconnecting in Share plan
+stops future sync on this device. Remove shared files and revoke access
+through your provider separately.
+
 You can edit your entries or use **Settings → Erase everything** to reset
 your plan. Deleting the app removes its local storage. Delete backups and
 exports separately. Mirva cannot recall copies you have shared.

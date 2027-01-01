@@ -1,10 +1,44 @@
-export type Folder = {
-  name: string;
-  list: () => Promise<string[]>;
-  read: (name: string) => Promise<string>;
-  write: (text: string) => Promise<void>;
-};
-export const canConnect = false;
-export async function connect(): Promise<Folder> {
-  throw new Error('Use the system file picker.');
+import { Directory, File } from 'expo-file-system';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { filePattern, type DirectoryAccess } from '../core/household';
+export type Selected = DirectoryAccess & { keep: () => Promise<void> };
+export const available = true;
+const storageKey = 'mirva:household-directory';
+function wrap(dir: Directory, viewer: boolean): Selected {
+  const files = new Map<string, File>();
+  return {
+    name: dir.name,
+    keep: () => AsyncStorage.setItem(storageKey, dir.uri),
+    async list() {
+      files.clear();
+      const entries = dir.list();
+      for (const item of entries) if (item instanceof File && filePattern.test(item.name)) files.set(item.name, item);
+      return entries.map((e) => e.name);
+    },
+    async read(name) {
+      const f = files.get(name);
+      if (!f || f.size > 16000000) throw Error('Revision unavailable.');
+      return f.text();
+    },
+    async write(name, body) {
+      if (viewer || !filePattern.test(name) || files.has(name)) throw Error('Cannot create revision.');
+      const file = dir.createFile(name, 'application/json');
+      if (file.name !== name) throw Error('This storage provider changed the filename.');
+      await file.write(body);
+      files.set(name, file);
+    },
+  };
+}
+export async function pickHouse(viewer: boolean) {
+  return wrap(await Directory.pickDirectoryAsync(), viewer);
+}
+export async function reopenHouse(viewer: boolean) {
+  const uri = await AsyncStorage.getItem(storageKey);
+  if (uri) {
+    const directory = new Directory(uri);
+    if (directory.exists) return wrap(directory, viewer);
+  }
+}
+export async function forgetHouse() {
+  await AsyncStorage.removeItem(storageKey);
 }

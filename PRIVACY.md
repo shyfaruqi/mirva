@@ -25,6 +25,14 @@ account and device. Windows backup settings may affect where copies are kept.
 
 ## Copies you choose to share
 
+If you enable household sync, Mirva remembers the folder you select and
+automatically reads budget revisions while the app is active. Editors also
+write new revisions there. Files contain that account’s financial details
+and history in plain text. Your drive provider handles delivery and access.
+Anyone with folder access can retain a copy. Disconnecting in Share plan
+stops future sync on this device. Remove shared files and revoke access
+through your provider separately.
+
 You can copy a summary to the clipboard, export a plan, create a backup or
 Excel workbook, or select a file to import. Exported files are unencrypted.
 Anyone with access to a file may be able to read its contents. Clipboard

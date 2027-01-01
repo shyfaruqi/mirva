@@ -36,7 +36,7 @@ function useCheckOff() {
 }
 export function CheckOff({ event: e }: { event: ChecklistRow }) {
   const pay = useCheckOff();
-  const { forecast, data, update } = useStore();
+  const { forecast, data, update, viewOnly } = useStore();
   if (e.type === 'spending') return null;
   if (
     !e.included &&
@@ -49,7 +49,8 @@ export function CheckOff({ event: e }: { event: ChecklistRow }) {
   return (
     <Pressable
       accessibilityRole="checkbox"
-      accessibilityState={{ checked: !!e.included }}
+      disabled={viewOnly}
+      accessibilityState={{ checked: !!e.included, disabled: viewOnly }}
       aria-checked={!!e.included}
       accessibilityLabel={e.label + ' included in balance'}
       onPress={() => (e.included ? update((d) => uncheck(d, e)) : pay(e))}
@@ -159,7 +160,8 @@ export function ActualEntry({ event: e, close }: { event: ForecastEvent; close: 
 }
 export function BillDue({ event: e, when }: { event: ChecklistRow; when: string }) {
   const [editing, setEditing] = useState(false);
-  const editable = !e.included && (!e.estimate || e.type !== 'card');
+  const { viewOnly } = useStore();
+  const editable = !viewOnly && !e.included && (!e.estimate || e.type !== 'card');
   return (
     <View>
       <Row
