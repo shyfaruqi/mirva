@@ -1,16 +1,28 @@
+#[cfg(windows)]
+mod cloud;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-  tauri::Builder::default()
-    .setup(|app| {
-      if cfg!(debug_assertions) {
-        app.handle().plugin(
-          tauri_plugin_log::Builder::default()
-            .level(log::LevelFilter::Info)
-            .build(),
-        )?;
-      }
-      Ok(())
-    })
-    .run(tauri::generate_context!())
-    .expect("error while building tauri application");
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        cloud::drive_login,
+        cloud::drive_refresh,
+        cloud::drive_request,
+        cloud::drive_forget,
+        cloud::drive_configured
+    ]);
+    builder
+        .setup(|app| {
+            if cfg!(debug_assertions) {
+                app.handle().plugin(
+                    tauri_plugin_log::Builder::default()
+                        .level(log::LevelFilter::Info)
+                        .build(),
+                )?;
+            }
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while building tauri application");
 }

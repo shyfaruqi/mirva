@@ -7,6 +7,7 @@ import { decode } from '../core/schema';
 import type { MirvaData } from '../core/types';
 import { pickTextFile, saveFile } from '../lib/files';
 import { readRevision } from '../core/household';
+import { DriveHouse } from '../ui/DriveHouse';
 import { Household } from '../ui/Household';
 import { useStore } from '../state/store';
 import { Btn, Card, Field, H2, Row, Screen, T } from '../ui/kit';
@@ -41,8 +42,11 @@ export default function SharePlan() {
   }
   return (
     <Screen title="Share plan" back="Back">
+      <DriveHouse key={household.link?.root ?? 'new'} />
       <Household />
-      {household.link && !demo && <InviteFolder key={household.link.root} folder={household.link.folder} />}
+      {household.link && !household.link.cloud && !demo && (
+        <InviteFolder key={household.link.root} folder={household.link.folder} />
+      )}
       <Card>
         <H2>Separate copies</H2>
         <T muted>

@@ -51,7 +51,7 @@ export function Household() {
   }
   return (
     <Card>
-      <H2 right={link?.viewer ? 'Read only' : undefined}>Household sync</H2>
+      <H2 right={link?.viewer ? 'Read only' : undefined}>{link ? 'Household sync' : 'Use a shared folder'}</H2>
       <View style={{ gap: 12 }}>
         {link ? (
           <>
@@ -81,7 +81,9 @@ export function Household() {
             <T muted size={13}>
               Mirva checks for changes after edits and every 15 seconds while open.
             </T>
-            <Btn title="Reconnect folder" kind="secondary" disabled={disabled} onPress={() => void run(choose)} />
+            {!link.cloud && (
+              <Btn title="Reconnect folder" kind="secondary" disabled={disabled} onPress={() => void run(choose)} />
+            )}
             {leaving ? (
               <>
                 <T>Stop syncing and keep a local copy? Files in the folder stay shared. Unsent edits stay on this device.</T>

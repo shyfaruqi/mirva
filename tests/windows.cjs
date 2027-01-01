@@ -99,6 +99,15 @@ async function smoke() {
         .toBe(true);
       await page.getByRole("button",{name:"Share",exact:true}).click();
       await expect(page.getByText("Choose folder",{exact:true})).toBeVisible();
+      for (const provider of ["OneDrive", "Google Drive"]) {
+        await page.getByRole("button", {name:provider,exact:true}).click();
+        await expect(page.getByText("Sign in to "+provider,{exact:true})).toBeVisible();
+        if (hosted) {
+          await page.getByText("Sign in to "+provider,{exact:true}).click();
+          await expect(page.getByText(/Windows setup needed/)).toBeVisible();
+        }
+        await page.getByRole("button", {name:"Cancel",exact:true}).last().click();
+      }
       await page.getByText("Back",{exact:true}).last().click();
       await start.click();
       await expect(

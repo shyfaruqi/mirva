@@ -27,3 +27,7 @@ tauri = { version = "2.13.1", default-features = false, features = [
     "wry", "compression", "dynamic-acl", "x11", "dbus",
 ] }
 tauri-plugin-log = "2"
+
+[target.'cfg(windows)'.dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "native-tls"] }
+windows = { version = "0.62", features = ["Foundation", "System", "Storage_Streams", "Security_Cryptography_DataProtection"] }
