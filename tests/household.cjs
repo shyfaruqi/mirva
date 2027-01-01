@@ -35,6 +35,21 @@ const fs = require('node:fs'),
             return options?.mode==='readwrite'?Promise.resolve('denied'):query.call(this,options);
           };
         }
+        if (id === 'native') {
+          Object.defineProperty(navigator, 'userAgent', {value:'Windows WebView'});
+          window.__TAURI_INTERNALS__ = {async invoke(cmd,args) {
+            if (cmd === 'drive_configured') return false;
+            if (cmd === 'select_folder') return {grant:'local-only',name:'Family'};
+            if (args.grant !== 'local-only') throw Error('Wrong grant');
+            if (cmd === 'share_folder') { window.sharedRoot = args.root; return; }
+            if (cmd !== 'folder_io') throw Error('Unexpected command');
+            if (args.action === 'probe') return true;
+            if (args.action === 'list') return Object.keys(localStorage).filter(k=>k.startsWith('MirvaSync-'));
+            if (args.action === 'write') return localStorage.setItem(args.name,args.body);
+            if (args.action === 'read') return localStorage.getItem(args.name);
+            throw Error('Unexpected action');
+          }};
+        }
         window.showDirectoryPicker = async () =>
           (await navigator.storage.getDirectory()).getDirectoryHandle('family', { create: true });
       }, profile);
@@ -104,6 +119,20 @@ const fs = require('node:fs'),
     await click(viewer, 'Stop syncing');
     await btn(viewer, 'Choose folder').waitFor();
     console.log('viewer joined and disconnected');
+    const desktop = await setup('native');
+    await click(desktop,'Start with my balance');
+    await set(desktop,'1000');
+    await click(desktop,'Confirm my plan');
+    await click(desktop,'Share');
+    await click(desktop,'Choose folder');
+    await click(desktop,'Start sharing this account');
+    await btn(desktop,'Share folder').waitFor();
+    await desktop.reload();
+    await click(desktop,'Share folder');
+    await expect.poll(()=>desktop.evaluate(()=>!!window.sharedRoot &&
+      !!localStorage.getItem('MirvaSync-'+window.sharedRoot+'.json'))).toBe(true);
+    await expect(btn(desktop,'OneDrive')).toHaveCount(0);
+    console.log('native folder grant, restart and share passed');
   } finally {
     await browser.close();
   }
