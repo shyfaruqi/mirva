@@ -1,5 +1,7 @@
 # Household sync
 
+For direct provider sign-in, see [Drive testing](DRIVE-TESTING.md). The following instructions cover the manual folder option.
+
 Mirva reads and writes files in a folder you choose. The drive app signs you in, transfers files and enforces permissions. Mirva does not collect credentials or maintain an account directory. One household uses one folder. No application registration or sign-in inside Mirva is required. Always check the selected folder in the system picker.
 
 ## Set up the first device

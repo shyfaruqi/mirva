@@ -26,6 +26,15 @@ copy under its own policies. Export files are unencrypted and may contain
 financial details. Use a private destination. Temporary files can remain
 in the app cache. Opening this policy in a browser connects to GitHub.
 
+In builds with direct drive sign-in, Microsoft or Google authenticates you.
+Mirva requests read and write access to OneDrive files or, for private
+Google testing, full Drive access. It looks for Mirva household folders,
+reads and writes revisions there, and sends your chosen email address
+and access level to the provider when you invite someone. The provider
+handles delivery. Mirva uses device-protected sign-in credentials to
+resume syncing. Disconnect to stop sync and revoke the app’s access
+in your provider settings. Local folder sync requires no direct sign-in.
+
 If you enable household sync, Mirva remembers the folder you select and
 automatically reads budget revisions while the app is active. Editors also
 write new revisions there. Files contain that account’s financial details

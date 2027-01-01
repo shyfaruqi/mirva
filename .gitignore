@@ -35,6 +35,10 @@ yarn-error.*
 
 # local env files
 .env*.local
+google-desktop.json
+microsoft-client-id.txt
+client_secret*.json
+*.session
 
 # typescript
 *.tsbuildinfo

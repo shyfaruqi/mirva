@@ -24,8 +24,10 @@ import {
   type Choice,
   type Conflict,
   type Provider,
+  type DriveRef,
   type Binding,
 } from '../core/household';
+import { cloud, forgetCloud } from '../lib/cloud';
 import { reopenHouse, forgetHouse, type Selected } from '../lib/folder';
 
 function createStore() {
@@ -62,6 +64,11 @@ function createStore() {
   }
   function resetLink() {
     clearTimeout(timer);
+    if (link?.cloud)
+      void forgetCloud(link.cloud.service).catch(() => {
+        status = 'Sign out in your drive settings.';
+        notify();
+      });
     link = directory = undefined;
     conflicts = [];
     conflictPlan = undefined;
@@ -84,6 +91,7 @@ function createStore() {
     mode: 'create' | 'join' | 'reconnect',
     expected: MirvaData,
     root?: string,
+    ref?: DriveRef,
   ) {
     if (!loaded || demo || busy || failure || running || actual.accounts[actual.active] !== expected)
       throw Error('Wait for changes to save and try again.');
@@ -92,6 +100,11 @@ function createStore() {
     running = true;
     notify();
     try {
+      if (
+        mode === 'reconnect' &&
+        (link?.cloud?.id !== ref?.id || link?.cloud?.service !== ref?.service || link?.cloud?.drive !== ref?.drive)
+      )
+        throw Error('Reconnect the same household.');
       if (mode === 'reconnect' && (!link || root !== link.root)) throw Error('Choose the original household folder.');
       const viewer = !(await selected.canWrite('MirvaAccess-' + fresh() + '.txt'));
       if (viewer && mode === 'create') throw Error('This folder is read-only. Choose a folder you can write to.');
@@ -129,7 +142,7 @@ function createStore() {
       if (!valid()) throw Error('Plan changed. Join the saved folder to continue.');
       await selected.keep();
       if (!valid()) throw Error('Plan changed. Try joining again.');
-      link = { provider, root: root ?? id, cursor: id, account: next.active, folder: selected.name, viewer };
+      link = { provider, cloud: ref, root: root ?? id, cursor: id, account: next.active, folder: selected.name, viewer };
       directory = selected;
       status = 'Folder connected';
       change(() => ({ ...next }), true);
@@ -153,6 +166,12 @@ function createStore() {
     running = true;
     notify();
     try {
+      if (!directory && binding.cloud) {
+        const client = await cloud(binding.cloud.service);
+        const location = await client.lookup(binding.cloud);
+        if (!valid()) return;
+        directory = client.directory(location);
+      }
       directory ??= await reopenHouse(binding.viewer);
       if (!directory) {
         status = 'Choose the folder again to resume sync.';
