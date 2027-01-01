@@ -98,7 +98,7 @@ async function smoke() {
         )
         .toBe(true);
       await page.getByRole("button",{name:"Share",exact:true}).click();
-      await expect(page.getByText("Set up household",{exact:true})).toBeVisible();
+      await expect(page.getByText("Use a folder instead",{exact:true})).toBeVisible();
       await page.getByText("Back",{exact:true}).last().click();
       await start.click();
       await expect(

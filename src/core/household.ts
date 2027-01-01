@@ -9,6 +9,11 @@ export type DirectoryAccess = {
   write: (name: string, body: string) => Promise<void>;
 };
 const token = z.string().regex(/^[a-f0-9]{24}$/);
+export const cloudId = z.string().regex(/^[a-zA-Z0-9_!-]{1,200}$/);
+export const destination = z.object({ service: z.enum(['OneDrive', 'Google Drive']), drive: cloudId, item: cloudId });
+export const invitation = destination.extend({ root: token, role: z.enum(['read', 'write']) });
+export type Invite = z.infer<typeof invitation>;
+export type Service = Invite['service'];
 export const bindingSchema = z.object({
   root: token,
   cursor: token,
@@ -16,6 +21,7 @@ export const bindingSchema = z.object({
   folder: z.string(),
   provider: z.enum(['OneDrive', 'Google Drive', 'iCloud Drive', 'Local folder']),
   viewer: z.boolean(),
+  cloud: destination.extend({ principal: cloudId, owner: z.boolean() }).optional(),
 });
 export type Binding = z.infer<typeof bindingSchema>;
 export type Provider = Binding['provider'];

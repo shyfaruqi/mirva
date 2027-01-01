@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { history, type Provider } from '../core/household';
 import { available, pickHouse, type Selected } from '../lib/folder';
 import { useStore } from '../state/store';
+import { CloudHousehold } from './CloudHousehold';
 import { Dropdown } from './Dropdown';
 import { Btn, Card, H2, T } from './kit';
 import { C, money } from './theme';
@@ -66,7 +67,13 @@ export function Household() {
             </T>
             <T size={13} muted>
               {portfolio.accounts[link.account]?.accountName ?? 'Checking'} ·{' '}
-              {running ? 'Checking folder…' : status || 'Waiting for drive'}
+              {running
+                ? 'Checking for changes…'
+                : link.cloud && status === 'Folder checked'
+                  ? 'Last synced'
+                  : link.cloud && status === 'Folder connected'
+                    ? 'Connected'
+                    : status || 'Waiting for drive'}
               {checkedAt && status === 'Folder checked' ? ' at ' + checkedAt : ''}
             </T>
             {!!conflicts.length && (
@@ -86,16 +93,19 @@ export function Household() {
               </>
             )}
             {!conflicts.length && <Btn kind="secondary" title="Check now" disabled={disabled} onPress={() => void h.sync()} />}
-            {link.provider !== 'Local folder' && (
+            {!setup && link.cloud && <CloudHousehold />}
+            {!link.cloud && link.provider !== 'Local folder' && (
               <T muted size={13}>
                 In {link.provider}, share this folder with specific people. Grant view or edit access there. Each person chooses
                 Join in Mirva.
               </T>
             )}
             <T muted size={13}>
-              Mirva checks the folder after edits and every 15 seconds while active. Your drive handles delivery.
+              Mirva syncs after edits and checks for changes every 15 seconds while open.
             </T>
-            <Btn title="Reconnect folder" kind="secondary" disabled={disabled} onPress={() => void run(choose)} />
+            {!link.cloud && (
+              <Btn title="Reconnect folder" kind="secondary" disabled={disabled} onPress={() => void run(choose)} />
+            )}
             {leaving ? (
               <>
                 <T>Stop syncing and keep a local copy? Files in the folder stay shared. Unsent edits stay on this device.</T>
@@ -115,12 +125,9 @@ export function Household() {
               <Btn title="Disconnect" kind="secondary" disabled={disabled} onPress={() => setLeaving(true)} />
             )}
           </>
-        ) : !available ? (
-          <T muted>This browser cannot open folders. Use desktop Edge or Chrome, or exchange copies below.</T>
         ) : !setup ? (
           <>
-            <T muted>Keep one checking account up to date through your own OneDrive or Google Drive folder.</T>
-            <Btn title="Set up household" onPress={() => setSetup(true)} />
+            <CloudHousehold manual={available ? () => setSetup(true) : undefined} />
           </>
         ) : preview ? (
           <>

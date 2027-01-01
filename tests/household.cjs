@@ -42,7 +42,7 @@ const fs = require('node:fs'),
     }
     async function join(p, role) {
       await click(p, 'Share');
-      await click(p, 'Set up household');
+      await click(p, 'Use a folder instead');
       await click(p, 'Storage');
       await click(p, 'Google Drive');
       await click(p, 'Set up this device');
@@ -57,7 +57,7 @@ const fs = require('node:fs'),
     await set(owner, '3456');
     await click(owner, 'Confirm my plan');
     await click(owner, 'Share');
-    await click(owner, 'Set up household');
+    await click(owner, 'Use a folder instead');
     await click(owner, 'Choose empty folder');
     await click(owner, 'Start sharing this account');
     await btn(owner, 'Check now').waitFor();
@@ -91,7 +91,7 @@ const fs = require('node:fs'),
     await click(viewer, 'Share');
     await click(viewer, 'Disconnect');
     await click(viewer, 'Stop syncing');
-    await btn(viewer, 'Set up household').waitFor();
+    await btn(viewer, 'Use a folder instead').waitFor();
     console.log('viewer joined and disconnected');
   } finally {
     await browser.close();

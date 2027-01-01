@@ -2,6 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { useSyncExternalStoreWithSelector } from 'use-sync-external-store/with-selector';
+import { openCloud, type Cloud } from '../lib/drive';
+import { signOut } from '../lib/cloudAuth';
 import { single } from '../core/accounts';
 import { rollForward } from '../core/actions';
 import { today } from '../core/dates';
@@ -61,6 +63,7 @@ function createStore() {
   }
   function resetLink() {
     clearTimeout(timer);
+    if (link?.cloud) void signOut(link.cloud.service).catch(() => {});
     link = directory = undefined;
     conflicts = [];
     conflictPlan = undefined;
@@ -83,6 +86,7 @@ function createStore() {
     mode: 'create' | 'join' | 'view' | 'reconnect',
     expected: MirvaData,
     root?: string,
+    cloud?: Cloud,
   ) {
     if (!loaded || demo || busy || failure || running || actual.accounts[actual.active] !== expected)
       throw Error('Wait for changes to save and try again.');
@@ -118,7 +122,7 @@ function createStore() {
       if (!valid()) throw Error('Plan changed. Join the saved folder to continue.');
       await selected.keep();
       if (!valid()) throw Error('Plan changed. Try joining again.');
-      link = { provider, root: root ?? id, cursor: id, account: next.active, folder: selected.name, viewer };
+      link = { provider, root: root ?? id, cursor: id, account: next.active, folder: selected.name, viewer, cloud };
       directory = selected;
       status = 'Folder connected';
       change(() => ({ ...next }), true);
@@ -142,7 +146,7 @@ function createStore() {
     running = true;
     notify();
     try {
-      directory ??= await reopenHouse(binding.viewer);
+      directory ??= binding.cloud ? openCloud(binding.cloud, binding.viewer) : await reopenHouse(binding.viewer);
       if (!directory) {
         status = 'Choose the folder again to resume sync.';
         return;
