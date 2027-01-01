@@ -56,7 +56,13 @@ export default function UseMoney() {
     <Screen
       back="Today"
       title="Allocate money"
-      footer={<Btn title="Record these payments" onPress={save} disabled={left === total || left < 0 || !data.reviewed} />}
+      footer={
+        <Btn
+          title="Record these payments"
+          onPress={save}
+          disabled={left === total || left < 0 || (!data.balanceEntered && !data.balance.amount && !data.reviewed)}
+        />
+      }
     >
       <T muted>
         {money(total)} available. Choose a strategy to compare suggested amounts. Record only payments you actually made.

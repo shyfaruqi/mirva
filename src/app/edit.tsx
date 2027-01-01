@@ -139,7 +139,8 @@ export default function Edit() {
             amount: num('amount'),
             cadence: cadence(v),
             changes: prev?.changes ?? [],
-            weekend: 'before',
+            startDate: v.startDate,
+            weekend: prev?.weekend ?? 'before',
           } satisfies Income);
         }
         case 'card':
@@ -287,9 +288,9 @@ export default function Edit() {
           ) : (
             <Field label="Take-home amount" {...f('amount')} keyboard="decimal-pad" big />
           )}
-          {k === 'bill' && (
+          {(k === 'bill' || v.cadence === 'monthly') && (
             <DateField
-              label="Next due"
+              label={k === 'bill' ? 'Next due date' : 'Next payday'}
               min={todayISO}
               value={v.anchor || todayISO}
               onChange={(date) =>
@@ -497,14 +498,7 @@ function CadenceFields({
           setV((o) => ({ ...o, cadence: key, day: o.day || '1', day2: o.day2 || (o.day === '15' ? '1' : '15') }))
         }
       />
-      {!bill && kind === 'monthly' ? (
-        <Field
-          label="Day of month"
-          value={v.day ?? ''}
-          onChangeText={(s) => setV((o) => ({ ...o, day: s }))}
-          keyboard="number-pad"
-        />
-      ) : null}
+
       {kind === 'semimonthly' ? (
         <Row2>
           <Field
@@ -522,7 +516,11 @@ function CadenceFields({
         </Row2>
       ) : null}
       {!bill && !['monthly', 'semimonthly'].includes(kind) && (
-        <DateField label="Schedule date" value={v.anchor} onChange={(anchor) => setV((o) => ({ ...o, anchor }))} />
+        <DateField
+          label="Schedule date"
+          value={v.anchor}
+          onChange={(anchor) => setV((o) => ({ ...o, anchor, startDate: anchor }))}
+        />
       )}
     </View>
   );

@@ -1,11 +1,11 @@
 // "Noir" brand look from the mockup.
 export const C = {
-  bg: '#121313',
-  surface: '#1C1D1D',
-  line: '#2A2C2C',
+  bg: '#151918',
+  surface: '#212723',
+  line: '#353d38',
   text: '#FAF7EF',
-  muted: '#A9A497',
-  gold: '#D9B783',
+  muted: '#b1bbb5',
+  gold: '#edc58b',
   goldSoft: 'rgba(217,183,131,0.14)',
   debit: '#FFAC91',
   green: '#9CCFA4',

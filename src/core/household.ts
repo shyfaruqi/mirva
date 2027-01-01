@@ -23,7 +23,7 @@ export const bindingSchema = z.object({
   cursor: token,
   account: z.int().nonnegative(),
   folder: z.string(),
-  provider: z.enum(['OneDrive', 'Google Drive', 'iCloud Drive', 'Local folder', 'Shared folder']),
+  provider: z.enum(['OneDrive', 'Google Drive', 'iCloud Drive', 'Dropbox', 'Local folder', 'Shared folder']),
   viewer: z.boolean(),
   cloud: driveRef.optional(),
 });

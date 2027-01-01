@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { useSyncExternalStoreWithSelector } from 'use-sync-external-store/with-selector';
-import { single } from '../core/accounts';
+import { single, joinAccount } from '../core/accounts';
 import { rollForward } from '../core/actions';
 import { today } from '../core/dates';
 import { buildForecast } from '../core/forecast';
@@ -92,6 +92,7 @@ function createStore() {
     expected: MirvaData,
     root?: string,
     ref?: DriveRef,
+    replace = false,
   ) {
     if (!loaded || demo || busy || failure || running || actual.accounts[actual.active] !== expected)
       throw Error('Wait for changes to save and try again.');
@@ -137,7 +138,7 @@ function createStore() {
         if (!root) throw Error('Wait for the household owner to finish syncing.');
         id = tree.heads[0];
         const plan = onDevice(await tree.latest());
-        next = { ...start, active: start.accounts.length, accounts: [...start.accounts, plan] };
+        next = joinAccount(start, rollForward(plan, date), date, replace);
       }
       if (!valid()) throw Error('Plan changed. Join the saved folder to continue.');
       await selected.keep();

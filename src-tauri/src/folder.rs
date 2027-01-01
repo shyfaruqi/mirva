@@ -86,6 +86,9 @@ pub async fn folder_io(
 }
 
 fn io(dir: &Path, action: &str, name: &str, body: &str) -> Result<Value, String> {
+    if action == "location" {
+        return Ok(json!(dir.to_string_lossy()));
+    }
     let path = dir.join(name);
     match action {
         "list" => {

@@ -1,7 +1,11 @@
-import { useState } from 'react';
+import { Dropdown } from './Dropdown';
+import { needsSetup } from '../core/accounts';
+import { cloud } from '../lib/cloud';
+import type { Provider } from '../core/household';
+import { useState, useEffect } from 'react';
 import { View } from 'react-native';
 import { history } from '../core/household';
-import { available, nativeSharing, shareFolder, pickHouse, type Selected } from '../lib/folder';
+import { available, folderLocation, nativeSharing, shareFolder, pickHouse, type Selected } from '../lib/folder';
 import { useStore } from '../state/store';
 import { Btn, Card, H2, T } from './kit';
 import { C, money } from './theme';
@@ -14,6 +18,28 @@ export function Household() {
   const [message, setMessage] = useState('');
   const [leaving, setLeaving] = useState(false);
   const [working, setWorking] = useState(false);
+  const [provider, setProvider] = useState<Provider>('OneDrive');
+  const [location, setLocation] = useState<string>();
+  const [replace, setReplace] = useState(false);
+  useEffect(() => {
+    let current = true;
+    if (link) {
+      const ref = link.cloud;
+      const path = ref
+        ? cloud(ref.service)
+            .then((api) => api.lookup(ref))
+            .then((x) => x.url)
+        : folderLocation();
+      path
+        .then((value) => {
+          if (current) setLocation(value ?? undefined);
+        })
+        .catch(() => {});
+    }
+    return () => {
+      current = false;
+    };
+  }, [link]);
   const disabled = demo || saving || running || working;
   async function run(task: () => Promise<void>) {
     setWorking(true);
@@ -46,29 +72,33 @@ export function Household() {
   }
   async function connect(mode: 'create' | 'join') {
     if (!preview) return;
-    await h.connectHouse(preview.folder, 'Shared folder', mode, data, preview.root);
+    await h.connectHouse(preview.folder, provider, mode, data, preview.root, undefined, replace);
+    setReplace(false);
     setPreview(undefined);
   }
   return (
     <Card>
-      <H2 right={link?.viewer ? 'Read only' : undefined}>{link ? 'Household sync' : 'Use a shared folder'}</H2>
+      <H2 right={link?.viewer ? 'Read only' : undefined}>{link ? link.provider : 'Shared folder'}</H2>
       <View style={{ gap: 12 }}>
         {link ? (
           <>
-            <T weight="semibold">{link.folder}</T>
+            <T weight="semibold">{location || link.folder}</T>
             <T size={13} muted>
               {portfolio.accounts[link.account]?.accountName ?? 'Checking'} ·{' '}
               {running ? 'Checking folder…' : status || 'Waiting for drive'}
               {checkedAt && status === 'Folder checked' ? ' at ' + checkedAt : ''}
             </T>
-            {nativeSharing && !link.cloud && !link.viewer && (
-              <Btn
-                title="Share folder"
-                icon="share"
-                disabled={disabled}
-                onPress={() => void run(() => shareFolder(link.root))}
-              />
-            )}
+            {nativeSharing &&
+              !['Dropbox', 'iCloud Drive', 'Local folder'].includes(link.provider) &&
+              !link.cloud &&
+              !link.viewer && (
+                <Btn
+                  title="Share folder"
+                  icon="share"
+                  disabled={disabled}
+                  onPress={() => void run(() => shareFolder(link.root))}
+                />
+              )}
             {!!conflicts.length && (
               <>
                 <T color={C.gold}>
@@ -117,14 +147,23 @@ export function Household() {
           <T muted>Exit the demo to connect a folder.</T>
         ) : !preview ? (
           <>
-            <T>
-              Choose an empty folder in OneDrive or Google Drive to start a household, or select the folder your family shared.
+            <Dropdown
+              label="Share with"
+              value={provider}
+              onChange={(v) => setProvider(v as Provider)}
+              options={['OneDrive', 'Google Drive', 'iCloud Drive', 'Dropbox', 'Local folder'].map((value) => ({
+                value,
+                label: value,
+              }))}
+            />
+            <T muted size={13}>
+              Select an existing Mirva folder to join, or an empty folder to start sharing.
             </T>
             <Btn title="Choose folder" disabled={disabled} onPress={() => void run(choose)} />
-            <T muted size={13}>
-              {nativeSharing
+            <T muted size={12}>
+              {nativeSharing && (provider === 'OneDrive' || provider === 'Google Drive')
                 ? 'Use Share folder after setup to invite family through the installed drive app.'
-                : 'You can also use iCloud Drive or another accessible folder.'}
+                : 'Select a folder available on this device. Manage access in your drive app.'}
             </T>
           </>
         ) : (
@@ -134,7 +173,18 @@ export function Household() {
             </T>
             {preview.root ? (
               <>
-                <T>Join this household as a separate account on this device? Your other budgets stay private.</T>
+                {!needsSetup(data) && (
+                  <Dropdown
+                    label="Current budget"
+                    value={replace ? 'replace' : 'keep'}
+                    onChange={(v) => setReplace(v === 'replace')}
+                    options={[
+                      { value: 'keep', label: 'Keep as a separate account' },
+                      { value: 'replace', label: 'Back up locally and replace' },
+                    ]}
+                  />
+                )}
+                {replace && <T muted>Restore your local copy in Settings → Backups.</T>}
                 <Btn title="Join household" disabled={disabled} onPress={() => void run(() => connect('join'))} />
               </>
             ) : (
@@ -154,6 +204,7 @@ export function Household() {
               kind="secondary"
               disabled={working}
               onPress={() => {
+                setReplace(false);
                 setPreview(undefined);
                 setMessage('');
               }}

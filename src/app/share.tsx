@@ -1,5 +1,8 @@
 import { useState } from 'react';
-import { Platform, Share } from 'react-native';
+import { Landscape } from '../ui/Landscape';
+import { nativeSharing } from '../lib/folder';
+
+import { View, Platform, Share } from 'react-native';
 import { folderInvitation } from '../core/folderInvite';
 import { backupJson } from '../core/exporter';
 import { rollForward } from '../core/actions';
@@ -10,12 +13,15 @@ import { readRevision } from '../core/household';
 import { DriveHouse } from '../ui/DriveHouse';
 import { Household } from '../ui/Household';
 import { useStore } from '../state/store';
-import { Btn, Card, Field, H2, Row, Screen, T } from '../ui/kit';
+import { useWide, Btn, Card, Field, H2, Row, Screen, T } from '../ui/kit';
 import { money } from '../ui/theme';
-import { router } from 'expo-router';
+import { useLocalSearchParams, router } from 'expo-router';
 
 export default function SharePlan() {
-  const { data, household, change, todayISO, demo } = useStore();
+  const wide = useWide();
+  const params = useLocalSearchParams();
+  const [copies, setCopies] = useState(params.copies === '1');
+  const { data, household, change, todayISO, demo, portfolio } = useStore();
   const [preview, setPreview] = useState<MirvaData>();
   const [status, setStatus] = useState('');
   async function run(task: () => Promise<void>) {
@@ -41,35 +47,59 @@ export default function SharePlan() {
     setPreview(rollForward(p.accounts[0], todayISO));
   }
   return (
-    <Screen title="Share plan" back="Back">
-      <Household />
-      <DriveHouse key={household.link?.root ?? 'new'} />
-      {household.link && !household.link.cloud && !demo && (
-        <InviteFolder key={household.link.root} folder={household.link.folder} />
-      )}
-      <Card>
-        <H2>Separate copies</H2>
-        <T muted>
-          Includes the active account’s balances, commitments and full history in plain text. Share only with people you trust.
-          Import a backup or an earlier household revision as a separate copy.
-        </T>
-        <Btn
-          title="Export this plan"
-          kind="secondary"
-          onPress={() => run(() => saveFile('Mirva-' + todayISO + '.json', backupJson(data), 'application/json'))}
-        />
-        <Btn
-          title="Import a copy"
-          kind="secondary"
-          onPress={() =>
-            run(async () => {
-              setPreview(undefined);
-              const s = await pickTextFile();
-              if (s) inspect(s);
-            })
-          }
-        />
-      </Card>
+    <Screen maxWidth={1024} back="Back">
+      <Landscape title="Share" label="Household" />
+      <View style={{ flexDirection: wide ? 'row' : 'column', gap: 14 }}>
+        <View style={{ flex: 1, gap: 12 }}>
+          <Household key={portfolio.active + ':' + (household.link?.root ?? 'new')} />
+          <DriveHouse key={household.link?.root ?? 'new'} />
+          {!nativeSharing && household.link && !household.link.cloud && !demo && (
+            <InviteFolder key={household.link.root} folder={household.link.folder} />
+          )}
+        </View>
+        <View style={{ flex: 1, gap: 12 }}>
+          <Card>
+            <H2>Your budgets</H2>
+            {portfolio.accounts.map((a, i) => (
+              <Row
+                key={i}
+                label={(a.accountName ?? 'Checking') + (portfolio.active === i ? ' ✓' : '')}
+                sub={household.link?.account === i ? 'Shared' : 'On this device'}
+                onPress={() => {
+                  change((p) => ({ ...p, active: i }));
+                  router.replace('/');
+                }}
+              />
+            ))}
+            <Btn title="Manage accounts" kind="secondary" onPress={() => router.push('/accounts')} />
+          </Card>
+          <Btn title={copies ? 'Hide copies' : 'Import or export a copy'} kind="secondary" onPress={() => setCopies(!copies)} />
+          {copies && (
+            <Card>
+              <T muted>
+                Includes the active account’s balances, commitments and full history in plain text. Share only with people you
+                trust. Import a backup or an earlier household revision as a separate copy.
+              </T>
+              <Btn
+                title="Export this plan"
+                kind="secondary"
+                onPress={() => run(() => saveFile('Mirva-' + todayISO + '.json', backupJson(data), 'application/json'))}
+              />
+              <Btn
+                title="Import a copy"
+                kind="secondary"
+                onPress={() =>
+                  run(async () => {
+                    setPreview(undefined);
+                    const s = await pickTextFile();
+                    if (s) inspect(s);
+                  })
+                }
+              />
+            </Card>
+          )}
+        </View>
+      </View>
       {!!status && <T>{status}</T>}
       {preview && (
         <Card>
@@ -98,7 +128,7 @@ export default function SharePlan() {
                   ...p.accounts,
                   {
                     ...preview,
-                    reviewed: false,
+                    reviewed: true,
                     settings: { ...preview.settings, notifications: false },
                     accountName: (preview.accountName ?? 'Checking') + ' (copy)',
                   },

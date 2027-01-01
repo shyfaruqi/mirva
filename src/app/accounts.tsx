@@ -14,10 +14,8 @@ export default function Accounts() {
   const [amount, setAmount] = useState('');
   const [dest, setDest] = useState<number>();
   return (
-    <Screen title="Checking accounts" back="Back">
-      <T muted>
-        Each checking account has its own plan and safety buffer. Choose an account to work with its bills and paychecks.
-      </T>
+    <Screen title="Accounts" back="Back">
+      <T muted>Choose a budget or add a checking or savings account.</T>
       <Card>
         {p.accounts.map((a, i) => (
           <Row
@@ -44,7 +42,7 @@ export default function Accounts() {
         <Field label="Account name" value={name} onChangeText={setName} placeholder="Joint checking" />
         <Field label="Owner or household" value={owner} onChangeText={setOwner} placeholder="Family" />
         <Btn
-          title="Add checking account"
+          title="Add account"
           disabled={!name.trim()}
           onPress={() => {
             change((x) => ({

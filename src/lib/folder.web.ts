@@ -20,6 +20,11 @@ async function invoke<T>(command: string, args: Record<string, unknown>): Promis
     throw Error(typeof e === 'string' ? e : 'Could not open this folder.');
   }
 }
+export async function folderLocation() {
+  const saved = await handle('get');
+  if (!saved || !('grant' in saved)) return saved?.name;
+  return invoke<string>('folder_io', { action: 'location', grant: saved.grant, name: '', body: '' });
+}
 export async function shareFolder(root: string) {
   const saved = await handle('get');
   if (!saved || !('grant' in saved)) throw Error('Select Reconnect folder once to enable native sharing.');

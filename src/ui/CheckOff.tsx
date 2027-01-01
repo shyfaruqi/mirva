@@ -160,12 +160,12 @@ export function ActualEntry({ event: e, close }: { event: ForecastEvent; close: 
 }
 export function BillDue({ event: e, when }: { event: ChecklistRow; when: string }) {
   const [editing, setEditing] = useState(false);
-  const { viewOnly } = useStore();
+  const { viewOnly, data } = useStore();
   const editable = !viewOnly && !e.included && (!e.estimate || e.type !== 'card');
   return (
     <View>
       <Row
-        compact
+        compact={!data.settings.roomy}
         label={e.label}
         struck={e.included}
         sub={when}

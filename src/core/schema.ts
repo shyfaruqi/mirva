@@ -49,7 +49,11 @@ export const schema: z.ZodType<MirvaData> = z.object({
     asOf: text.refine((s) => date.safeParse(s.slice(0, 10)).success && Number.isFinite(Date.parse(s))),
   }),
   incomes: list(
-    z.object({ ...recurring, changes: z.array(z.object({ from: date, amount: positive, note: text.optional() })) }),
+    z.object({
+      ...recurring,
+      startDate: date.optional(),
+      changes: z.array(z.object({ from: date, amount: positive, note: text.optional() })),
+    }),
   ),
   bills: list(
     z.object({
@@ -142,6 +146,12 @@ export const schema: z.ZodType<MirvaData> = z.object({
     }),
   ),
   settings: z.object({
+    accountType: z.enum(['Checking', 'Savings']).optional(),
+    paysBills: flag.optional(),
+    warning: positive.optional(),
+    goalName: text.optional(),
+    goalTarget: positive.optional(),
+    roomy: flag.optional(),
     safetyFloor: positive,
     checkedDays: z.int().min(1).max(30).optional(),
     horizonDays: z.int().min(1).max(366),
@@ -158,7 +168,12 @@ export const schema: z.ZodType<MirvaData> = z.object({
   }),
 });
 export const portfolioSchema = z
-  .object({ version: z.literal(2), active: z.int().nonnegative(), accounts: z.array(schema).min(1) })
+  .object({
+    version: z.literal(2),
+    active: z.int().nonnegative(),
+    accounts: z.array(schema).min(1),
+    snapshots: z.array(z.object({ saved: date, plan: schema })).optional(),
+  })
   .refine((p) => p.active < p.accounts.length);
 export type Portfolio = z.infer<typeof portfolioSchema>;
 export function unwrapBackup(raw: string): unknown {

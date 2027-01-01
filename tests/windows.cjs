@@ -82,7 +82,7 @@ async function smoke() {
       page.setDefaultTimeout(10000);
       await page.setViewportSize({ width: 1280, height: 860 });
       const today = page.getByRole("tab", { name: "Today" });
-      const start = page.getByText("Start with my balance", { exact: true });
+      const start = page.getByText("Get started", { exact: true });
       await expect(start).toBeVisible();
       await expect(today).toHaveCSS("display", "flex");
       await expect(today).toHaveCSS("flex-direction", "row");
@@ -104,11 +104,11 @@ async function smoke() {
         await expect(page.getByText(/Direct sign-in/i)).toHaveCount(0);
       }
       await page.getByText("Back",{exact:true}).last().click();
-      await start.click();
+
       await expect(
         page.getByLabel("Checking balance", { exact: true }),
       ).toBeEditable();
-      await page.getByText("Cancel", {exact:true}).click();
+
       await page.getByText("Try it with sample data", { exact: true }).click();
       await expect(
         page.getByText("Update balance", { exact: true }),

@@ -1,20 +1,28 @@
 import { firstHistoryMonth, paymentDates, recentlyChecked, checkedSince, type ChecklistRow } from '../../core/paychecks';
 import { CheckOff, ActualEntry } from '../../ui/CheckOff';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { addMonths, addDays, daysInMonth, dayName, fmtDay, fromISO, monthName } from '../../core/dates';
-import { compareSchedule, type Period } from '../../core/forecast';
+import { buildForecast, compareSchedule, type Period } from '../../core/forecast';
 import { useStore } from '../../state/store';
 import { BalanceChart, ChartLegend } from '../../ui/BalanceChart';
 import { Card, Chip, H2, Row, Pill, Screen, Segmented, T, useWide } from '../../ui/kit';
 import { C, cashColor, money } from '../../ui/theme';
 
 export default function Timeline() {
-  const { forecast: f, data, update, viewOnly } = useStore();
-  const max = Math.max(1, ...f.periods.map((p) => Math.max(p.moneyIn, p.moneyOut)));
+  const { forecast: base, data, update, viewOnly } = useStore();
 
   const wide = useWide();
   const [mode, setMode] = useState<'period' | 'month' | 'list'>('month');
+  // Calendar navigation always covers at least the current and next full month.
+  const f = useMemo(
+    () =>
+      mode === 'month' && data.settings.horizonDays < 62
+        ? buildForecast({ ...data, settings: { ...data.settings, horizonDays: 62 } }, base.today)
+        : base,
+    [data, base, mode],
+  );
+  const max = Math.max(1, ...f.periods.map((p) => Math.max(p.moneyIn, p.moneyOut)));
   const [editing, setEditing] = useState('');
   const [choice, setSelected] = useState(f.today);
   const earliest = firstHistoryMonth(data, f.today);
