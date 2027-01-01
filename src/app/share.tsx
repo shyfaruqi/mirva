@@ -42,8 +42,8 @@ export default function SharePlan() {
   }
   return (
     <Screen title="Share plan" back="Back">
-      <DriveHouse key={household.link?.root ?? 'new'} />
       <Household />
+      <DriveHouse key={household.link?.root ?? 'new'} />
       {household.link && !household.link.cloud && !demo && (
         <InviteFolder key={household.link.root} folder={household.link.folder} />
       )}
@@ -127,7 +127,7 @@ function InviteFolder({ folder }: { folder: string }) {
         await navigator.clipboard.writeText(message);
         setStatus('Invitation copied.');
       } else if (web) await navigator.share({ title: 'Mirva household', text: message });
-      else await Share.share({ message });
+      else await Share.share(Platform.OS === 'ios' ? { url: link.trim() } : { message: link.trim() });
     } catch (e) {
       if (!(e instanceof Error && e.name === 'AbortError'))
         setStatus('Could not share this link. Check your device permissions.');
@@ -135,8 +135,8 @@ function InviteFolder({ folder }: { folder: string }) {
   }
   return (
     <Card style={{ gap: 12 }}>
-      <H2>Invite family</H2>
-      <T>In your drive, share “{folder}” with the people you choose, then copy its folder link.</T>
+      <H2>Send a folder link</H2>
+      <T>Already have a sharing link for “{folder}”? Paste it here.</T>
       <Field
         label="Folder link"
         value={link}
@@ -148,7 +148,7 @@ function InviteFolder({ folder }: { folder: string }) {
       />
       {!!link && !message && <T muted>Paste the full HTTPS sharing link, not a local file path.</T>}
       <T muted size={13}>
-        The invitation includes the link and joining instructions. Anyone with folder access can see your budget.
+        Anyone with folder access can see your budget. Check the link permissions before sending.
       </T>
       {share && <Btn title="Share folder link" disabled={!message} icon="share" onPress={() => void send(false)} />}
       {web && (

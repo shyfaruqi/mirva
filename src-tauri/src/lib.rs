@@ -1,5 +1,7 @@
 #[cfg(windows)]
 mod cloud;
+#[cfg(windows)]
+mod folder;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -10,7 +12,10 @@ pub fn run() {
         cloud::drive_refresh,
         cloud::drive_request,
         cloud::drive_forget,
-        cloud::drive_configured
+        cloud::drive_configured,
+        folder::select_folder,
+        folder::folder_io,
+        folder::share_folder
     ]);
     builder
         .setup(|app| {

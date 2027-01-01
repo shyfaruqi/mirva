@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { history } from '../core/household';
-import { available, pickHouse, type Selected } from '../lib/folder';
+import { available, nativeSharing, shareFolder, pickHouse, type Selected } from '../lib/folder';
 import { useStore } from '../state/store';
 import { Btn, Card, H2, T } from './kit';
 import { C, money } from './theme';
@@ -61,6 +61,14 @@ export function Household() {
               {running ? 'Checking folder…' : status || 'Waiting for drive'}
               {checkedAt && status === 'Folder checked' ? ' at ' + checkedAt : ''}
             </T>
+            {nativeSharing && !link.cloud && !link.viewer && (
+              <Btn
+                title="Share folder"
+                icon="share"
+                disabled={disabled}
+                onPress={() => void run(() => shareFolder(link.root))}
+              />
+            )}
             {!!conflicts.length && (
               <>
                 <T color={C.gold}>
@@ -109,11 +117,14 @@ export function Household() {
           <T muted>Exit the demo to connect a folder.</T>
         ) : !preview ? (
           <>
-            <T>To invite family, choose an empty folder in your synced drive. To join, choose the folder shared with you.</T>
+            <T>
+              Choose an empty folder in OneDrive or Google Drive to start a household, or select the folder your family shared.
+            </T>
             <Btn title="Choose folder" disabled={disabled} onPress={() => void run(choose)} />
             <T muted size={13}>
-              Use any folder your device can open, including OneDrive, Google Drive or iCloud Drive. Your drive handles sharing
-              and permissions.
+              {nativeSharing
+                ? 'Use Share folder after setup to invite family through the installed drive app.'
+                : 'You can also use iCloud Drive or another accessible folder.'}
             </T>
           </>
         ) : (

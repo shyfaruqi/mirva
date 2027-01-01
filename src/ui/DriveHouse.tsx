@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Platform, View } from 'react-native';
 import { history } from '../core/household';
 import type { Location, Service } from '../core/drive';
@@ -18,7 +18,20 @@ export function DriveHouse() {
   const [sending, confirm] = useState(false);
   const [working, setWorking] = useState(false);
   const [message, say] = useState('');
+  const [registered, setRegistered] = useState<Service[]>([]);
+  useEffect(() => {
+    if (!supported || h.link || demo) return;
+    let active = true;
+    const providers: Service[] = ['OneDrive', 'Google Drive'];
+    void Promise.all(providers.map(async (p) => await configured(p).catch(() => false))).then((ok) => {
+      if (active) setRegistered(providers.filter((_, i) => ok[i]));
+    });
+    return () => {
+      active = false;
+    };
+  }, [demo, h.link]);
   const service = ref?.service ?? choice;
+  if (!ref && !registered.length) return null;
   if (!supported || demo || (h.link && !ref)) return null;
   const disabled = working || saving || h.running;
   const button = (title: string, task: () => Promise<void>, secondary = false) => (
@@ -47,9 +60,9 @@ export function DriveHouse() {
   if (!service)
     return (
       <Card style={{ gap: 12 }}>
-        <H2>Share with family</H2>
+        <H2>Direct sign-in · private test</H2>
         <T muted>Sign in to create or join a household. Everyone uses the same drive provider.</T>
-        {(['OneDrive', 'Google Drive'] as const).map((s) => (
+        {registered.map((s) => (
           <Btn
             key={s}
             title={s}

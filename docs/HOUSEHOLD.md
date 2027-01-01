@@ -8,7 +8,8 @@ Mirva reads and writes files in a folder you choose. The drive app signs you in,
 
 1. Sign in to OneDrive or Google Drive for desktop. Create a dedicated empty folder for the household under the drive and keep it available offline. For a test without uploads, choose an empty folder outside any synced drive.
 2. In Mirva choose the checking account to share. Open **Share plan → Choose folder**. Select the empty folder, check the account and folder names and confirm **Start sharing this account**.
-3. Share that folder with named family members using the drive's own sharing controls. Give editors write access and viewers read access. Avoid public links. Revisions are plain JSON and include balances, income, debts, bills, savings and history for that one account. Anyone who can read the folder can keep a copy.
+3. On Windows select **Share folder**. Mirva asks the installed drive client to open its invitation dialog on the connected folder. Choose recipients there. No app registration is needed. If you connected with the old picker, use **Reconnect folder** once. Windows shell extensions vary by provider version and language. If the command is unavailable, use **Send a folder link** instead. On phones paste a provider sharing link to send just the URL through the system share sheet.
+4. Share that folder with named family members using the drive's own sharing controls. Give editors write access and viewers read access. Avoid public links. Revisions are plain JSON and include balances, income, debts, bills, savings and history for that one account. Anyone who can read the folder can keep a copy.
 
 ## Join on another device
 

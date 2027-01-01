@@ -87,13 +87,13 @@ pub fn drive_forget(app: tauri::AppHandle, google: bool) -> Result<()> {
     }
     Ok(())
 }
-fn seal(value: &str) -> windows::core::Result<String> {
+pub(crate) fn seal(value: &str) -> windows::core::Result<String> {
     let raw = Buffer::ConvertStringToBinary(&HSTRING::from(value), BinaryStringEncoding::Utf8)?;
     let provider = Protector::CreateOverloadExplicit(&HSTRING::from("LOCAL=user"))?;
     let sealed = provider.ProtectAsync(&raw)?.join()?;
     Ok(Buffer::EncodeToBase64String(&sealed)?.to_string_lossy())
 }
-fn unseal(value: &str) -> windows::core::Result<String> {
+pub(crate) fn unseal(value: &str) -> windows::core::Result<String> {
     let data = Buffer::DecodeFromBase64String(&HSTRING::from(value))?;
     let raw = Protector::new()?.UnprotectAsync(&data)?.join()?;
     Ok(Buffer::ConvertBinaryToString(BinaryStringEncoding::Utf8, &raw)?.to_string_lossy())

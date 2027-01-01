@@ -6,10 +6,44 @@ type Directory = FileSystemDirectoryHandle & {
   queryPermission(options: { mode: Access }): Promise<PermissionState>;
 };
 const browser = window as Window & { showDirectoryPicker?: (options: { mode: Access }) => Promise<Directory> };
-export const available = !!browser.showDirectoryPicker;
+type Grant = { name: string; grant: string };
+const shell = (
+  window as Window & { __TAURI_INTERNALS__?: { invoke: <T>(cmd: string, params: Record<string, unknown>) => Promise<T> } }
+).__TAURI_INTERNALS__;
+export const nativeSharing = !!shell && navigator.userAgent.includes('Windows');
+export const available = nativeSharing || !!browser.showDirectoryPicker;
+async function invoke<T>(command: string, args: Record<string, unknown>): Promise<T> {
+  if (!shell) throw Error('Use the desktop app.');
+  try {
+    return await shell.invoke<T>(command, args);
+  } catch (e) {
+    throw Error(typeof e === 'string' ? e : 'Could not open this folder.');
+  }
+}
+export async function shareFolder(root: string) {
+  const saved = await handle('get');
+  if (!saved || !('grant' in saved)) throw Error('Select Reconnect folder once to enable native sharing.');
+  await invoke('share_folder', { grant: saved.grant, root });
+}
+function nativeFolder(saved: Grant, viewer: boolean): Selected {
+  const io = <T>(action: string, name = '', body = '') => invoke<T>('folder_io', { action, grant: saved.grant, name, body });
+  return {
+    name: saved.name,
+    keep: async () => {
+      await handle('put', saved);
+    },
+    canWrite: (probe) => io<boolean>('probe', probe),
+    list: () => io<string[]>('list'),
+    read: (name) => io<string>('read', name),
+    async write(name, body) {
+      if (viewer) throw Error('Read only.');
+      await io('write', name, body);
+    },
+  };
+}
 export type Selected = DirectoryAccess & { keep: () => Promise<void>; canWrite: (probe: string) => Promise<boolean> };
-function handle(action: 'get' | 'put' | 'delete', dir?: Directory) {
-  return new Promise<Directory | undefined>((resolve, reject) => {
+function handle(action: 'get' | 'put' | 'delete', dir?: Directory | Grant) {
+  return new Promise<Directory | Grant | undefined>((resolve, reject) => {
     const open = indexedDB.open('mirva-household', 1);
     open.onupgradeneeded = () => open.result.createObjectStore('folders');
     open.onerror = () => reject(open.error);
@@ -21,7 +55,7 @@ function handle(action: 'get' | 'put' | 'delete', dir?: Directory) {
         const req = action === 'get' ? store.get(1) : action === 'put' ? store.put(dir, 1) : store.delete(1);
         tx.oncomplete = () => {
           db.close();
-          resolve(req.result as Directory | undefined);
+          resolve(req.result as Directory | Grant | undefined);
         };
         tx.onabort = () => {
           db.close();
@@ -83,11 +117,17 @@ function wrap(dir: Directory, viewer: boolean): Selected {
   };
 }
 export async function pickHouse() {
+  if (nativeSharing) {
+    const saved = await invoke<Grant | null>('select_folder', {});
+    if (!saved) throw new DOMException('Cancelled', 'AbortError');
+    return nativeFolder(saved, false);
+  }
   if (!browser.showDirectoryPicker) throw Error('This device needs a browser with folder access.');
   return wrap(await browser.showDirectoryPicker({ mode: 'read' }), false);
 }
 export async function reopenHouse(viewer: boolean) {
   const dir = await handle('get');
+  if (dir && 'grant' in dir) return nativeFolder(dir, viewer);
   if (!dir || (await dir.queryPermission({ mode: viewer ? 'read' : 'readwrite' })) !== 'granted') return;
   return wrap(dir, viewer);
 }

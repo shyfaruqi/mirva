@@ -3,6 +3,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { filePattern, type DirectoryAccess } from '../core/household';
 export type Selected = DirectoryAccess & { keep: () => Promise<void>; canWrite: (probe: string) => Promise<boolean> };
 export const available = true;
+export const nativeSharing = false;
+export async function shareFolder(_root: string) {
+  throw Error('Use a shared link on your phone.');
+}
 const storageKey = 'mirva:household-directory';
 function wrap(dir: Directory, viewer: boolean): Selected {
   const files = new Map<string, File>();
