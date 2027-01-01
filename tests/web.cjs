@@ -59,7 +59,8 @@ const { pathToFileURL } = require('node:url');
     await text('$2,680').first().waitFor();
     await text('Today').click();
     await p.getByText(/Balance .4,100/).first().waitFor();
-    await p.reload();
+    // Tab state can change before the browser finishes updating its URL.
+    await p.goto(url);
     await text('Start with my balance').click();
     const amountField = p.getByLabel('Checking balance', { exact: true });
     await amountField.fill('abc');
