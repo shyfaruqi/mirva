@@ -1,12 +1,12 @@
 import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
-import { daysBetween, toISO, fmtDay, fmtLong, fmtShort } from '../../core/dates';
+import { addDays, addMonths, fmtMonthYear, daysBetween, toISO, fmtDay, fmtLong, fmtShort } from '../../core/dates';
 import { useState } from 'react';
 import { BalanceEditor } from '../../ui/BalanceEditor';
 import { MonthlyBudget } from '../../ui/MonthlyBudget';
 import { CardBudget } from '../../ui/CardBudget';
 import { BillDue } from '../../ui/CheckOff';
-import { balanceChecklist } from '../../core/paychecks';
+import { balanceChecklist, paymentDates, firstHistoryMonth, checkedSince } from '../../core/paychecks';
 import { linkedCard } from '../../core/cards';
 
 import { total } from '../../core/money';
@@ -25,18 +25,46 @@ export default function Today() {
   const stale = daysBetween(toISO(new Date(data.balance.asOf)), todayISO) > 0;
   const horizon = data.settings.horizonDays;
   const reserved = total([f.start, -f.lowest.amount]);
-  const held = total([f.floor, f.pending]);
-  const scale = Math.max(1, f.safeToUse + reserved + held);
+  const breakdown = [
+    { label: 'Available', value: f.safeToUse, color: '#66D5AA' },
+    { label: 'Keep for upcoming bills', value: reserved, color: '#F5B95B' },
+    { label: 'Safety buffer', value: f.floor, color: '#78B7FA' },
+    ...(f.pending ? [{ label: 'Pending payments', value: f.pending, color: '#CD9BFC' }] : []),
+  ];
   const [editing, setEditing] = useState(false);
   const editor = editing ? <BalanceEditor key={portfolio.active} close={() => setEditing(false)} /> : null;
   const incomplete = data.bills.some((b) => b.cardSource && !linkedCard(b, data.cards));
   const hasBalance = data.balanceEntered || data.ledger.some((e) => e.kind === 'balance') || data.balance.amount !== 0;
   const count = data.bills.length + data.cards.length + data.loans.length + data.oneTimes.length;
-  const pendingCount = data.payments.filter((p) => !p.cleared).length;
-  const checklist = balanceChecklist(data, f);
-  const attention = pendingCount > 0 && (
+  const pending = data.payments.filter((p) => !p.cleared);
+  const [month, setMonth] = useState<string>();
+  const current = todayISO.slice(0, 7);
+  const showing = month ?? current;
+  const earlier = addMonths(showing + '-01', -1).slice(0, 7);
+  const later = addMonths(showing + '-01', 1).slice(0, 7);
+  const checklist = balanceChecklist(data, f, month);
+  const attention = pending.length > 0 && (
     <Card>
-      <Row label={'Waiting for bank · ' + pendingCount} amount={money(f.pending)} onPress={() => setEditing(true)} last />
+      <H2>Waiting for bank</H2>
+      {pending.map((p) => (
+        <Row
+          key={p.id}
+          label={p.label ?? p.targetId}
+          amount={money(p.amount)}
+          sub="Included in your bank balance?"
+          right={
+            viewOnly ? undefined : (
+              <Btn
+                kind="secondary"
+                title="Included"
+                onPress={() =>
+                  update((d) => ({ ...d, payments: d.payments.map((x) => (x.id === p.id ? { ...x, cleared: true } : x)) }))
+                }
+              />
+            )
+          }
+        />
+      ))}
     </Card>
   );
   const header = wide ? (
@@ -159,18 +187,42 @@ export default function Today() {
           </T>
         ) : null}
       </T>
+      {f.nextChecks.length > 1 &&
+        f.nextChecks.map((e) => (
+          <View key={e.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>
+            <T size={13} muted style={{ flex: 1 }}>
+              {e.label} · {fmtShort(e.date)}
+            </T>
+            <T size={13} weight="semibold" color={C.green}>
+              {money(e.amount, { sign: true })}
+            </T>
+          </View>
+        ))}
       <T muted size={13} style={{ marginTop: 4 }}>
         {`Balance ${money(f.bankBalance)}, updated ${updated}`}
         {f.pending > 0 ? ` · ${money(f.pending)} paid, not cleared yet` : ''}
       </T>
-      <View style={{ flexDirection: 'row', gap: 3, height: 9, borderRadius: 6, overflow: 'hidden', marginTop: 16 }}>
-        {[f.safeToUse, reserved, held].map((n, i) => (
-          <View key={i} style={{ flex: n / scale, backgroundColor: [C.green, C.gold, '#9EA8BC'][i] }} />
-        ))}
+      <View
+        style={{
+          flexDirection: 'row',
+          gap: 3,
+          height: 12,
+          borderRadius: 6,
+          overflow: 'hidden',
+          marginTop: 16,
+          marginBottom: 6,
+          backgroundColor: C.line,
+        }}
+      >
+        {breakdown
+          .filter((x) => x.value > 0)
+          .map((x) => (
+            <View key={x.label} style={{ flex: x.value, backgroundColor: x.color }} />
+          ))}
       </View>
-      <Line label="Keep for upcoming bills" value={money(reserved)} color={C.gold} />
-      <Line label="Safety buffer" value={money(f.floor)} />
-      {!!f.pending && <Line label="Pending payments" value={money(-f.pending)} />}
+      {breakdown.map((x) => (
+        <Line key={x.label} label={x.label} value={money(x.value)} color={x.color} />
+      ))}
       {household.link?.account === portfolio.active && (
         <Row
           compact
@@ -198,7 +250,57 @@ export default function Today() {
 
   const keepCard = (
     <Card>
-      <H2 right={'Next ' + Math.min(30, horizon) + ' days'}>Coming up</H2>
+      <H2
+        right={
+          month ? (
+            <Pressable accessibilityRole="button" onPress={() => setMonth(undefined)}>
+              <T color={C.gold}>Back to today</T>
+            </Pressable>
+          ) : undefined
+        }
+      >
+        {month ? 'Bills & income' : 'Coming up'}
+      </H2>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Previous checklist month"
+          disabled={earlier < firstHistoryMonth(data, todayISO)}
+          onPress={() => setMonth(earlier)}
+          style={{
+            width: 40,
+            height: 44,
+            justifyContent: 'center',
+            opacity: earlier < firstHistoryMonth(data, todayISO) ? 0.25 : 1,
+          }}
+        >
+          <T size={25} color={C.gold}>
+            ‹
+          </T>
+        </Pressable>
+        <T size={15} weight="semibold">
+          {month
+            ? fmtMonthYear(month + '-01')
+            : fmtShort(checkedSince(data, todayISO)) + ' – ' + fmtShort(addDays(todayISO, 29))}
+        </T>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Next checklist month"
+          disabled={later > f.daily[f.daily.length - 1].date.slice(0, 7)}
+          onPress={() => setMonth(later)}
+          style={{
+            width: 40,
+            height: 44,
+            alignItems: 'flex-end',
+            justifyContent: 'center',
+            opacity: later > f.daily[f.daily.length - 1].date.slice(0, 7) ? 0.25 : 1,
+          }}
+        >
+          <T size={25} color={C.gold}>
+            ›
+          </T>
+        </Pressable>
+      </View>
       <T muted size={13}>
         {viewOnly
           ? 'Checked items are already in the bank balance.'
@@ -206,7 +308,11 @@ export default function Today() {
       </T>
       {!checklist.length && <T muted>No income or bills due.</T>}
       {checklist.map((e) => (
-        <BillDue key={e.key} event={e} when={e.overdue ? e.sub : fmtDay(e.date) + (e.estimate ? ' · Estimate' : '')} />
+        <BillDue
+          key={e.key}
+          event={e}
+          when={e.included ? paymentDates(e) : e.overdue ? e.sub : fmtDay(e.date) + (e.estimate ? ' · Estimate' : '')}
+        />
       ))}
       <Btn title="See all due dates" kind="secondary" onPress={() => router.push('/timeline')} />
     </Card>
@@ -288,9 +394,10 @@ export default function Today() {
 function Line({ label, value, color }: { label: string; value: string; color?: string }) {
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
-      <T muted size={13}>
-        {label}
-      </T>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: color }} />
+        <T size={13}>{label}</T>
+      </View>
       <T size={13} weight="semibold" color={color}>
         {value}
       </T>

@@ -1,3 +1,4 @@
+import { currencyInput } from '../core/money';
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import {
@@ -335,6 +336,7 @@ export function Field({
   big,
   hint,
   autoFocus,
+  currency,
 }: {
   label: string;
   value: string;
@@ -344,22 +346,38 @@ export function Field({
   big?: boolean;
   hint?: string;
   autoFocus?: boolean;
+  currency?: 'signed' | 'positive';
 }) {
   return (
     <View style={{ gap: 6 }}>
       <T muted size={13}>
         {label}
       </T>
-      <TextInput
-        accessibilityLabel={label}
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor="#6E6A61"
-        keyboardType={keyboard}
-        autoFocus={autoFocus}
-        style={[s.input, big && { fontSize: 24, fontFamily: F.semibold, minHeight: 56 }]}
-      />
+      <View
+        style={
+          currency ? [s.input, { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: big ? 56 : 48 }] : undefined
+        }
+      >
+        {currency && (
+          <T weight="semibold" size={big ? 24 : 16}>
+            $
+          </T>
+        )}
+        <TextInput
+          accessibilityLabel={label}
+          value={value}
+          onChangeText={(raw) => onChangeText(currency ? currencyInput(value, raw, currency === 'signed') : raw)}
+          placeholder={placeholder}
+          placeholderTextColor="#6E6A61"
+          keyboardType={keyboard}
+          autoFocus={autoFocus}
+          style={[
+            s.input,
+            currency && { flex: 1, minWidth: 0, minHeight: 42, paddingHorizontal: 0, borderWidth: 0 },
+            big && { fontSize: 24, fontFamily: F.semibold },
+          ]}
+        />
+      </View>
       {hint ? (
         <T muted size={12}>
           {hint}

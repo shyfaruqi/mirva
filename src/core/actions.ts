@@ -26,6 +26,31 @@ export function setBalance(data: MirvaData, amount: number, todayISO: ISODate, c
   return d;
 }
 
+/** Record an already completed transfer. Savings never enter the checking forecast. */
+export function moveToSavings(data: MirvaData, accountId: string, goalId: string, amount: number, today: ISODate) {
+  const account = data.savings.accounts.find((a) => a.id === accountId);
+  const goal = data.savings.goals.find((g) => g.id === goalId);
+  if (
+    !account ||
+    !Number.isFinite(amount) ||
+    amount <= 0 ||
+    total([amount]) !== amount ||
+    amount > data.balance.amount ||
+    total([account.balance, amount]) > 1e10 ||
+    (goalId && (!goal || total([goal.saved, amount]) > goal.target))
+  )
+    return data;
+  const d = clone(data);
+  d.balance.amount = total([data.balance.amount, -amount]);
+  const target = d.savings.accounts.find((a) => a.id === accountId)!;
+  target.balance = total([target.balance, amount]);
+  if (goal) {
+    const saved = d.savings.goals.find((g) => g.id === goalId)!;
+    saved.saved = total([saved.saved, amount]);
+  }
+  return rollForward(d, today);
+}
+
 /** Change just the outstanding amount for this occurrence. No bank or debt movement. */
 export function setDateAmount(data: MirvaData, event: RawEvent, amount: number): MirvaData {
   if (event.type === 'spending' || !Number.isFinite(amount) || amount <= 0 || amount >= 1e10) return data;

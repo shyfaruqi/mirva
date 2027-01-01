@@ -395,7 +395,7 @@ export default function Edit() {
           {converting && <T>This replaces the bill. Your payment will only count once.</T>}
 
           <Row2>
-            <Field label="Balance" {...f('balance')} keyboard="decimal-pad" />
+            <Field label="Balance" currency="positive" {...f('balance')} keyboard="decimal-pad" />
             <Field label="Interest rate (APR %)" {...f('apr')} keyboard="decimal-pad" />
           </Row2>
           <Row2>
@@ -412,16 +412,22 @@ export default function Edit() {
       {k === 'goal' ? (
         <>
           <Row2>
-            <Field label="Target" {...f('target')} keyboard="decimal-pad" />
-            <Field label="Saved so far" {...f('saved')} keyboard="decimal-pad" />
+            <Field label="Target" currency="positive" {...f('target')} keyboard="decimal-pad" />
+            <Field label="Saved so far" currency="positive" {...f('saved')} keyboard="decimal-pad" />
           </Row2>
-          <Field label="Monthly amount" {...f('monthly')} keyboard="decimal-pad" hint="Used to show when you'll reach it." />
+          <Field
+            label="Monthly amount"
+            currency="positive"
+            {...f('monthly')}
+            keyboard="decimal-pad"
+            hint="Used to show when you'll reach it."
+          />
         </>
       ) : null}
 
       {k === 'account' ? (
         <Row2>
-          <Field label="Balance" {...f('balance')} keyboard="decimal-pad" />
+          <Field label="Balance" currency="positive" {...f('balance')} keyboard="decimal-pad" />
           <Field label="Interest rate %" {...f('apr')} keyboard="decimal-pad" />
         </Row2>
       ) : null}

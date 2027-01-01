@@ -53,7 +53,8 @@ export interface Forecast {
   keep: number;
   /** Safe to use holds until this date, usually the next payday. */
   safeUntil: ISODate | null;
-  nextPayday: ForecastEvent | null;
+  nextPayday: { date: ISODate; amount: number } | null;
+  nextChecks: ForecastEvent[];
   keepItems: ForecastEvent[];
   shortfall: { amount: number; date: ISODate } | null;
   periods: Period[];
@@ -286,7 +287,17 @@ export function buildForecast(data: MirvaData, todayISO: ISODate): Forecast {
 
   const floor = s.safetyFloor;
   const safeToUse = Math.max(0, dollars(cents(lowest.amount) - cents(floor)));
-  const nextPayday = events.find((e) => e.type === 'income' && e.amount > 0) ?? null;
+  const paychecks = events.filter((e) => e.type === 'income' && e.amount > 0);
+  const firstDate = paychecks[0]?.date;
+  const nextPayday = firstDate
+    ? { date: firstDate, amount: total(paychecks.filter((e) => e.date === firstDate).map((e) => e.amount)) }
+    : null;
+  const seen = new Set<string>();
+  const nextChecks = paychecks.filter((e) => {
+    if (seen.has(e.refId) && e.date !== firstDate) return false;
+    seen.add(e.refId);
+    return true;
+  });
   const safeUntil = nextPayday?.date ?? null;
   const keepUntil = nextPayday ? nextPayday.date : horizonEnd;
   const keepItems = events.filter((e) => e.amount < 0 && e.date <= keepUntil);
@@ -316,6 +327,7 @@ export function buildForecast(data: MirvaData, todayISO: ISODate): Forecast {
     keep: Math.max(0, round2(start - safeToUse)),
     safeUntil,
     nextPayday,
+    nextChecks,
     keepItems,
     shortfall,
     periods: buildPeriods(events, start, todayISO, horizonEnd, s.splitDay, s.groupBy),

@@ -62,6 +62,17 @@ const fs = require('node:fs'),
     await click(owner, 'Start sharing this account');
     await btn(owner, 'Check now').waitFor();
     console.log('created household');
+    await owner.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async text => { window.invite = text; } }
+    }));
+    const link = 'https://1drv.ms/f/example';
+    await owner.getByLabel('Folder link', {exact:true}).fill(link);
+    await click(owner, 'Copy invitation');
+    await owner.getByText('Invitation copied.').waitFor();
+    const invitation = await owner.evaluate(() => window.invite);
+    expect(invitation).toContain(link);
+    expect(invitation).toContain('Join household');
+    expect(invitation).not.toMatch(/3,?456|Balance|Checking/i);
     await owner.goto(url);
     const editor = await setup('second');
     await join(editor);

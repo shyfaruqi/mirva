@@ -33,6 +33,13 @@ export default function Accounts() {
         ))}
       </Card>
       <Card>
+        <H2>Savings</H2>
+        {p.accounts[p.active].savings.accounts.map((a) => (
+          <Row key={a.id} label={a.name} amount={money(a.balance)} onPress={() => router.push('/savings')} />
+        ))}
+        <Btn title="Savings and goals" kind="secondary" onPress={() => router.push('/savings')} />
+      </Card>
+      <Card>
         <H2>Account details</H2>
         <Field label="Account name" value={name} onChangeText={setName} placeholder="Joint checking" />
         <Field label="Owner or household" value={owner} onChangeText={setOwner} placeholder="Family" />
