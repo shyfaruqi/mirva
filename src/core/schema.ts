@@ -27,6 +27,20 @@ const list = <T extends { id: string }>(item: z.ZodType<T>) =>
 export const schema: z.ZodType<MirvaData> = z.object({
   version: z.literal(1),
   reviewed: flag.optional(),
+  balanceEntered: flag.optional(),
+  actuals: z
+    .array(
+      z.object({
+        key: id,
+        date,
+        label: text,
+        category: text,
+        budget: positive,
+        amount: positive,
+        group: z.enum(['expense', 'income', 'payment']),
+      }),
+    )
+    .optional(),
   accountName: text.optional(),
   owner: text.optional(),
   trackedFrom: date.optional(),
@@ -40,7 +54,9 @@ export const schema: z.ZodType<MirvaData> = z.object({
   bills: list(
     z.object({
       ...recurring,
+      category: text.optional(),
       cardSource: text.min(1).optional(),
+      cardId: id.optional(),
       startDate: date.optional(),
       estimate: flag,
       autopay: flag,
@@ -67,6 +83,7 @@ export const schema: z.ZodType<MirvaData> = z.object({
       ...named,
       apr: positive,
       balance: positive,
+      category: text.optional(),
       payment: positive,
       dueDay: day,
       paymentsLeft: z.int().nonnegative(),
@@ -87,8 +104,10 @@ export const schema: z.ZodType<MirvaData> = z.object({
       kind: z.union([plan, z.literal('regular')]),
       label: text.optional(),
       incoming: flag.optional(),
+      priorDebt: z.object({ balance: positive, other: positive }).optional(),
     }),
   ),
+  dateAmounts: z.record(id, z.object({ amount: positive.positive(), budget: positive })).optional(),
   obligations: z
     .array(
       z.object({
@@ -124,6 +143,7 @@ export const schema: z.ZodType<MirvaData> = z.object({
   ),
   settings: z.object({
     safetyFloor: positive,
+    checkedDays: z.int().min(1).max(30).optional(),
     horizonDays: z.int().min(1).max(366),
     groupBy: z.enum(['half', 'month', 'paycheck']),
     splitDay: z.int().min(1).max(27),

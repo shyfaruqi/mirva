@@ -1,23 +1,32 @@
-import { router } from 'expo-router';
+import { recentlyChecked, type ChecklistRow } from '../../core/paychecks';
+import { CheckOff, ActualEntry } from '../../ui/CheckOff';
 import { useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { addDays, daysInMonth, dayName, fmtDay, fromISO, monthName } from '../../core/dates';
-import type { Period } from '../../core/forecast';
+import { compareSchedule, type Period } from '../../core/forecast';
 import { useStore } from '../../state/store';
 import { BalanceChart, ChartLegend } from '../../ui/BalanceChart';
 import { Card, Chip, H2, Row, Pill, Screen, Segmented, T, useWide } from '../../ui/kit';
-import { C, money } from '../../ui/theme';
+import { C, cashColor, money } from '../../ui/theme';
 
 export default function Timeline() {
-  const { forecast: f, data, update } = useStore();
+  const { forecast: f, data, update, viewOnly } = useStore();
   const max = Math.max(1, ...f.periods.map((p) => Math.max(p.moneyIn, p.moneyOut)));
 
   const wide = useWide();
   const [mode, setMode] = useState<'period' | 'month' | 'list'>('month');
+  const [editing, setEditing] = useState('');
   const [choice, setSelected] = useState(f.today);
   const day = f.daily.find((d) => d.date === choice) ?? f.daily[0];
   const selected = day.date;
-  const events = mode === 'month' ? f.events.filter((e) => e.date === selected) : f.events;
+  const visible: ChecklistRow[] = [
+    ...f.events,
+    ...recentlyChecked(data, f).filter((e) => !f.events.some((x) => x.key === e.key)),
+  ].sort(compareSchedule);
+  const events =
+    mode === 'month'
+      ? visible.filter((e) => e.date === selected)
+      : visible.map((e) => (e.overdueFrom ? { ...e, date: e.overdueFrom } : e));
   const months = [...new Set(f.daily.map((d) => d.date.slice(0, 7)))];
   const month = selected.slice(0, 7);
   const index = months.indexOf(month);
@@ -25,8 +34,8 @@ export default function Timeline() {
   const start = fromISO(first);
   const length = daysInMonth(start.getFullYear(), start.getMonth());
   const byDate = new Map(f.daily.map((d) => [d.date, d]));
-  const credits = new Set(f.events.filter((e) => e.amount > 0).map((e) => e.date));
-  const debits = new Set(f.events.filter((e) => e.amount < 0).map((e) => e.date));
+  const credits = new Set(visible.filter((e) => e.amount > 0).map((e) => e.date));
+  const debits = new Set(visible.filter((e) => e.amount < 0).map((e) => e.date));
   const calendar = (
     <Card pad={12}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -115,7 +124,7 @@ export default function Timeline() {
               </T>
               <View style={{ flexDirection: 'row', gap: 3, height: 10, alignItems: 'center' }}>
                 {incoming && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: C.green }} />}
-                {outgoing && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: C.gold }} />}
+                {outgoing && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: C.debit }} />}
               </View>
               {wide && d && (
                 <T muted size={11} numberOfLines={1}>
@@ -130,7 +139,7 @@ export default function Timeline() {
         <T color={C.green} size={12}>
           ● Money in
         </T>
-        <T color={C.gold} size={12}>
+        <T color={C.debit} size={12}>
           ● Payments
         </T>
         <T color={C.red} size={12}>
@@ -242,7 +251,7 @@ export default function Timeline() {
                   </T>
                 ) : null;
 
-              const low = e.date === f.lowest.date && e.balanceAfter === f.lowest.amount;
+              const low = !e.included && e.date === f.lowest.date && e.balanceAfter === f.lowest.amount;
               return (
                 <View key={e.key}>
                   {header}
@@ -261,40 +270,45 @@ export default function Timeline() {
                     }
                   >
                     <Row
+                      struck={e.included}
                       label={e.label}
                       sub={`${low ? 'Lowest point · ' : ''}${e.sub}${e.estimate ? ' · estimate' : ''}`}
-                      onPress={
-                        e.type !== 'spending' && e.amount < 0
-                          ? () =>
-                              router.push({
-                                pathname: e.type === 'card' ? '/card-payment' : '/mark-paid',
-                                params: { key: e.key },
-                              })
-                          : undefined
-                      }
                       left={
-                        <View style={{ width: 40, alignItems: 'center' }}>
-                          <T muted size={11}>
-                            {dayName(e.date).toUpperCase()}
-                          </T>
-                          <T weight="semibold" size={16}>
-                            {String(fromISO(e.date).getDate())}
-                          </T>
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                          <CheckOff event={e} />
+                          <View style={{ width: 40, alignItems: 'center' }}>
+                            <T muted size={11}>
+                              {dayName(e.date).toUpperCase()}
+                            </T>
+                            <T weight="semibold" size={16}>
+                              {String(fromISO(e.date).getDate())}
+                            </T>
+                          </View>
                         </View>
                       }
                       right={
-                        <View style={{ alignItems: 'flex-end' }}>
-                          <T weight="semibold" color={e.amount > 0 ? C.green : e.overdue ? C.red : C.text}>
+                        <Pressable
+                          disabled={viewOnly || e.included || e.amount === 0}
+                          onPress={() => setEditing(e.key === editing ? '' : e.key)}
+                          accessibilityLabel={'Change payment for ' + e.label}
+                          style={{ alignItems: 'flex-end' }}
+                        >
+                          <T
+                            weight="semibold"
+                            color={cashColor(e.amount)}
+                            style={e.included ? { textDecorationLine: 'line-through' } : undefined}
+                          >
                             {money(e.amount, { sign: true })}
                           </T>
                           <T muted size={12}>
-                            {money(e.balanceAfter)}
+                            {e.included ? '' : money(e.balanceAfter)}
                           </T>
-                        </View>
+                        </Pressable>
                       }
                       last={i === events.length - 1}
-                      accessibilityLabel={`${fmtDay(e.date)}, ${e.label}, ${money(e.amount, { sign: true })}, balance after ${money(e.balanceAfter)}`}
+                      accessibilityLabel={`${fmtDay(e.date)}, ${e.label}, ${money(e.amount, { sign: true })}${e.included ? '' : ', balance after ' + money(e.balanceAfter)}`}
                     />
+                    {!e.included && editing === e.key && <ActualEntry event={e} close={() => setEditing('')} />}
                   </View>
                 </View>
               );
@@ -322,7 +336,7 @@ function PeriodCard({ p, max }: { p: Period; max: number }) {
         >{`${p.paychecks} paycheck${p.paychecks === 1 ? '' : 's'}, ${p.payments} payment${p.payments === 1 ? '' : 's'}`}</T>
       </View>
       <Bar label="In" value={p.moneyIn} max={max} color={C.green} text={money(p.moneyIn, { sign: true })} />
-      <Bar label="Out" value={p.moneyOut} max={max} color={C.gold} text={money(-p.moneyOut)} />
+      <Bar label="Out" value={p.moneyOut} max={max} color={C.debit} text={money(-p.moneyOut)} />
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
         <T muted size={12}>{`Starts ${money(p.startBalance)}`}</T>
         <T size={12} weight="semibold">{`Ends with ${money(p.endBalance)}`}</T>
@@ -340,7 +354,7 @@ function Bar({ label, value, max, color, text }: { label: string; value: number;
       <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: C.line }}>
         <View style={{ height: 6, borderRadius: 3, backgroundColor: color, width: `${Math.max(2, (value / max) * 100)}%` }} />
       </View>
-      <T size={12} weight="semibold" color={label === 'In' ? C.green : C.text} style={{ width: 72, textAlign: 'right' }}>
+      <T size={12} weight="semibold" color={color} style={{ width: 72, textAlign: 'right' }}>
         {text}
       </T>
     </View>

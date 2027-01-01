@@ -25,15 +25,18 @@ one number: **how much is safe to use today.**
 - **Where extra money goes:** suggestions ranked by interest rate, so higher-cost debt gets
   paid first and savings get what's left.
 - **Share with family:** send the current number to your family from your phone's share sheet.
-- **Private by design.** Your plans stay on this device. Export an unencrypted copy to your own drive when needed. No Mirva account or server.
+- **Private by design.** Plans stay on this device unless you share, sync or export them. Export an unencrypted copy to your own drive when needed. No Mirva account or server.
 - **Household plans.** Keep separate checking accounts, record completed transfers and reconcile individual payments.
-- **Can I afford it?** Preview how a purchase or deposit changes your lowest balance before adding it to your plan.
+- **Today.** Check off bills and deposits already reflected in checking. Update checking here and select payments included in the bank balance. Share available money, reserves and upcoming bills with your household.
+- **Credit cards.** Assign recurring charges, review estimated debt and record actual payments. Optional extra payments share one budget, highest current APR first.
+- **Early pay.** Check a paycheck that already appears in your bank balance. Mirva skips the scheduled deposit without adding it again.
+- **Budget vs. actual.** Tap an amount to settle that occurrence or make a partial payment. Compare completed items by category and due month. Card repayments are separate from purchases.
 - **Calendar.** Pick a date to see payments, income and the closing balance. Paychecks count before bills on the same day. Hover over the forecast or tap it for details.
 - **Paste bills.** Paste one per line, such as `Rent $1200 due on the 1st`, or copy spreadsheet rows including the Bill, Day, Cash and card column headings. Review before importing. Card charges are listed separately from checking payments. For a loan, include the balance and payments left or switch an unused monthly cash bill to Loan.
-- **Shared folders.** Invite family members through OneDrive, Google Drive or iCloud Drive. In a compatible desktop browser, choose a synced folder in Share plan, save a revision and check for updates. Elsewhere, use the system file picker. Review and import a copy as a new account. There is no automatic cross-device merge.
+- **Household sync.** Use Share plan → Choose folder to sync one checking account through a dedicated shared folder. The drive app handles sign-in, invitations and delivery. See [household setup and local testing](docs/HOUSEHOLD.md).
 - **Bank linking (optional, later):** for people who want balances filled in automatically.
 
-- **Backup and Excel:** save a backup file and an Excel workbook (Summary, Bills, Cards,
+- **Backup and Excel:** save a backup file and an Excel workbook (Budget vs actual, Summary, Bills, Cards,
   Card payments, Paychecks, Savings, History) to iCloud Drive, Google Drive or your PC.
 
 ## Moving from Keepwise

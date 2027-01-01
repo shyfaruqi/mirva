@@ -34,7 +34,14 @@ export function sampleData(todayISO: ISODate): MirvaData {
       amount: i >= 2 ? 3050 : 2800,
       putToWork: 0,
     });
-    ledger.push({ id: `l-sp-${i}`, date: addDays(m, 5), kind: 'income', label: "Spouse's paycheck", amount: 4100, putToWork: 0 });
+    ledger.push({
+      id: `l-sp-${i}`,
+      date: addDays(m, 5),
+      kind: 'income',
+      label: "Spouse's paycheck",
+      amount: 4100,
+      putToWork: 0,
+    });
     ledger.push({
       id: `l-mort-${i}`,
       date: addMonths(m, 0).slice(0, 8) + '01',
@@ -94,15 +101,17 @@ export function sampleData(todayISO: ISODate): MirvaData {
       {
         id: 'mortgage',
         name: 'Mortgage',
+        category: 'Housing',
         amount: 2100,
         cadence: { kind: 'monthly', day: 1 },
-        autopay: true,
+        autopay: false,
         estimate: false,
         weekend: 'none',
       },
       {
         id: 'power',
         name: 'Power',
+        category: 'Utilities',
         amount: 180,
         cadence: { kind: 'monthly', day: 26 },
         autopay: false,
@@ -112,9 +121,10 @@ export function sampleData(todayISO: ISODate): MirvaData {
       {
         id: 'internet',
         name: 'Internet',
+        category: 'Utilities',
         amount: 80,
         cadence: { kind: 'monthly', day: 22 },
-        autopay: true,
+        autopay: false,
         estimate: false,
         weekend: 'none',
       },
@@ -146,7 +156,17 @@ export function sampleData(todayISO: ISODate): MirvaData {
       },
     ],
     loans: [
-      { id: 'car', name: 'Car loan', apr: 8, balance: 14800, payment: 412, dueDay: 12, paymentsLeft: 38, totalPayments: 60 },
+      {
+        id: 'car',
+        name: 'Car loan',
+        category: 'Transport',
+        apr: 8,
+        balance: 14800,
+        payment: 412,
+        dueDay: 12,
+        paymentsLeft: 38,
+        totalPayments: 60,
+      },
     ],
     oneTimes: [],
     payments,

@@ -29,6 +29,14 @@ Mirva's Settings or manage notification permissions in Android.
 
 ## Sharing and files
 
+If you enable household sync, Mirva remembers the folder you select and
+automatically reads budget revisions while the app is active. Editors also
+write new revisions there. Files contain that account’s financial details
+and history in plain text. Your drive provider handles delivery and access.
+Anyone with folder access can retain a copy. Disconnecting in Share plan
+stops future sync on this device. Remove shared files and revoke access
+through your provider separately.
+
 When you select a file to import, Mirva reads its contents. When you choose
 to share a summary or export a plan, backup, or Excel workbook, Android
 passes it to the destination you select. Recipients and storage providers

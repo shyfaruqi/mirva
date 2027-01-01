@@ -97,20 +97,28 @@ async function smoke() {
           ),
         )
         .toBe(true);
+      await page.getByRole("button",{name:"Share",exact:true}).click();
+      await expect(page.getByText("Choose folder",{exact:true})).toBeVisible();
+      await page.getByText("Back",{exact:true}).last().click();
       await start.click();
       await expect(
         page.getByLabel("Checking balance", { exact: true }),
       ).toBeEditable();
-      await page.getByRole("link", { name: "Today" }).click();
+      await page.getByText("Cancel", {exact:true}).click();
       await page.getByText("Try it with sample data", { exact: true }).click();
       await expect(
-        page.getByText("Can I afford it?", { exact: true }),
+        page.getByText("Update balance", { exact: true }),
       ).toBeVisible();
+      const paycheck=page.getByRole("checkbox",{name:"Your paycheck included in balance"}).first();
+      await paycheck.click();
+      await expect(paycheck).toBeChecked();
+      await paycheck.click();
+      await expect(paycheck).not.toBeChecked();
       await page.getByRole("tab", { name: "Calendar" }).click();
       await expect(page.getByText(/Choose a date/)).toBeVisible();
       await page.getByLabel("Next month").click();
       await page.getByRole("tab", { name: "Bills & income" }).click();
-      await page.getByText("Paste bills", { exact: true }).click();
+      await page.getByText("Import", { exact: true }).click();
       await page
         .getByLabel("Bill list")
         .fill("Sample utility $55 due on the 8th");

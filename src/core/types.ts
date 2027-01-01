@@ -30,8 +30,10 @@ export interface Income {
 }
 
 export interface Bill {
+  category?: string;
   /** A card-funded charge is tracked separately from checking payments. */
   cardSource?: string;
+  cardId?: string;
   startDate?: ISODate;
   id: string;
   name: string;
@@ -61,6 +63,7 @@ export interface CreditCard {
 }
 
 export interface Loan {
+  category?: string;
   id: string;
   name: string;
   apr: number;
@@ -98,6 +101,7 @@ export interface Payment {
   kind: PaymentKind;
   label?: string;
   incoming?: boolean;
+  priorDebt?: { balance: number; other: number };
 }
 
 export interface SavingsAccount {
@@ -143,6 +147,7 @@ export interface Settings {
   priority?: string[];
   notifications?: boolean;
   safetyFloor: number;
+  checkedDays?: number;
   horizonDays: number;
   groupBy: GroupBy;
   splitDay: number;
@@ -157,8 +162,12 @@ export interface Settings {
 export interface MirvaData {
   version: 1;
   reviewed?: boolean;
+  balanceEntered?: boolean;
+  actuals?: import('./budget').Actual[];
   accountName?: string;
   owner?: string;
+  /** Confirmed amounts for individual dates, independent of whether they have been paid. */
+  dateAmounts?: Record<string, { amount: number; budget: number }>;
   obligations?: import('./forecast').RawEvent[];
   trackedFrom?: ISODate;
   balance: { amount: number; asOf: string };
@@ -175,6 +184,7 @@ export interface MirvaData {
 
 export const defaultSettings: Settings = {
   safetyFloor: 500,
+  checkedDays: 10,
   horizonDays: 60,
   groupBy: 'paycheck',
   splitDay: 15,

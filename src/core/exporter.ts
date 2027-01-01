@@ -21,6 +21,23 @@ export function workbookSheets(data: MirvaData): Sheet[] {
 
   return [
     {
+      name: 'Budget vs actual',
+      widths: [14, 24, 18, 14, 14, 14, 16],
+      money: [3, 4, 5],
+      rows: [
+        ['Due', 'Item', 'Category', 'Budget', 'Actual', 'Difference', 'Type'],
+        ...(data.actuals ?? []).map((x) => [
+          x.date,
+          x.label,
+          x.category,
+          x.budget,
+          x.amount,
+          Math.round((x.amount - x.budget) * 100) / 100,
+          x.group,
+        ]),
+      ],
+    },
+    {
       name: 'Summary',
       widths: [14, 14, 14, 14, 16],
       money: [2, 3, 4],
@@ -31,17 +48,17 @@ export function workbookSheets(data: MirvaData): Sheet[] {
     },
     {
       name: 'Bills',
-      widths: [24, 12, 22, 10, 10, 18],
+      widths: [24, 12, 22, 14, 18, 18],
       money: [1],
       rows: [
-        ['Bill', 'Amount', 'When', 'Autopay', 'Estimate', 'Paid from'],
+        ['Bill', 'Amount', 'When', 'Amount type', 'Paid from', 'Category'],
         ...data.bills.map((b) => [
           b.name,
           b.amount,
           cadenceLabel(b.cadence),
-          b.autopay ? 'Yes' : 'No',
-          b.estimate ? 'Yes' : 'No',
+          b.estimate ? 'Estimate' : 'Actual',
           b.cardSource ?? 'Checking',
+          b.category ?? 'Other',
         ]),
       ],
     },

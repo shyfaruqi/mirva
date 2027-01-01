@@ -1,7 +1,13 @@
 import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { daysBetween, toISO, fmtDay, fmtLong, fmtShort } from '../../core/dates';
-import type { ForecastEvent } from '../../core/forecast';
+import { useState } from 'react';
+import { BalanceEditor } from '../../ui/BalanceEditor';
+import { MonthlyBudget } from '../../ui/MonthlyBudget';
+import { CardBudget } from '../../ui/CardBudget';
+import { BillDue } from '../../ui/CheckOff';
+import { balanceChecklist } from '../../core/paychecks';
+import { linkedCard } from '../../core/cards';
 
 import { total } from '../../core/money';
 import { useStore } from '../../state/store';
@@ -11,7 +17,7 @@ import { Btn, Card, H2, IconBtn, Note, Row, Screen, T, useWide } from '../../ui/
 import { C, money } from '../../ui/theme';
 
 export default function Today() {
-  const { data, forecast: f, toggleDemo, update, todayISO, demo, portfolio } = useStore();
+  const { data, forecast: f, toggleDemo, update, todayISO, demo, portfolio, household, viewOnly } = useStore();
   const wide = useWide();
 
   const share = () => router.push('/share');
@@ -21,23 +27,16 @@ export default function Today() {
   const reserved = total([f.start, -f.lowest.amount]);
   const held = total([f.floor, f.pending]);
   const scale = Math.max(1, f.safeToUse + reserved + held);
-  const hasBalance = data.ledger.some((e) => e.kind === 'balance') || data.balance.amount !== 0;
+  const [editing, setEditing] = useState(false);
+  const editor = editing ? <BalanceEditor key={portfolio.active} close={() => setEditing(false)} /> : null;
+  const incomplete = data.bills.some((b) => b.cardSource && !linkedCard(b, data.cards));
+  const hasBalance = data.balanceEntered || data.ledger.some((e) => e.kind === 'balance') || data.balance.amount !== 0;
   const count = data.bills.length + data.cards.length + data.loans.length + data.oneTimes.length;
   const pendingCount = data.payments.filter((p) => !p.cleared).length;
-  const overdue = f.events.filter((e) => e.overdue);
-  const attention = !!(pendingCount || overdue.length) && (
-    <Card pad={12}>
-      <H2>Needs attention</H2>
-      {!!pendingCount && (
-        <Row
-          label={'Awaiting clearance · ' + pendingCount}
-          amount={money(f.pending)}
-          onPress={() => router.push('/update-balance')}
-        />
-      )}
-      {overdue.map((e) => (
-        <KeepRow key={e.key} e={e} />
-      ))}
+  const checklist = balanceChecklist(data, f);
+  const attention = pendingCount > 0 && (
+    <Card>
+      <Row label={'Waiting for bank · ' + pendingCount} amount={money(f.pending)} onPress={() => setEditing(true)} last />
     </Card>
   );
   const header = wide ? (
@@ -51,7 +50,7 @@ export default function Today() {
         </T>
       </View>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Btn kind="secondary" title="Add bill" icon="plus" onPress={addBill} />
+        {!viewOnly && <Btn kind="secondary" title="Add bill" icon="plus" onPress={addBill} />}
         <Btn kind="secondary" title="Share" icon="share" onPress={share} />
       </View>
     </View>
@@ -61,8 +60,8 @@ export default function Today() {
         <Logo size={34} />
       </View>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <IconBtn icon="plus" label="Add bill" onPress={addBill} />
-        <IconBtn icon="share" label="Share today's number" onPress={share} />
+        {!viewOnly && <IconBtn icon="plus" label="Add bill" onPress={addBill} />}
+        <IconBtn icon="share" label="Share plan" onPress={share} />
       </View>
     </View>
   );
@@ -86,7 +85,7 @@ export default function Today() {
           <Row
             label="1   Checking balance"
             amount={hasBalance ? money(f.bankBalance) : 'Enter →'}
-            onPress={() => router.push('/update-balance')}
+            onPress={() => setEditing(true)}
           />
           <Row
             label="2   Paychecks"
@@ -106,6 +105,7 @@ export default function Today() {
           title="Paste bills from a spreadsheet"
           onPress={() => router.push({ pathname: '/edit', params: { kind: 'bill', paste: '1' } })}
         />
+        {editor}
         {hasBalance ? (
           <Card>
             <H2>5 Review estimate</H2>
@@ -113,15 +113,17 @@ export default function Today() {
               {money(f.safeToUse)}
             </T>
             <T muted>
-              {count
-                ? 'Only the commitments you entered are included.'
-                : 'No commitments entered. Add any bills before relying on this estimate.'}
+              {incomplete
+                ? 'Assign card charges in Bills before relying on this estimate.'
+                : count
+                  ? 'Only the commitments you entered are included.'
+                  : 'No commitments entered. Add any bills before relying on this estimate.'}
             </T>
             <T muted>{'Lowest projected balance ' + money(f.lowest.amount) + ' on ' + fmtDay(f.lowest.date)}</T>
             <Btn title="Confirm my plan" onPress={() => update((d) => ({ ...d, reviewed: true }))} />
           </Card>
         ) : (
-          <Btn title="Start with my balance" onPress={() => router.push('/update-balance')} />
+          <Btn title="Start with my balance" onPress={() => setEditing(true)} />
         )}
         {!demo && <Btn kind="secondary" title="Try it with sample data" onPress={toggleDemo} />}
         <Btn kind="secondary" title="Import a plan" onPress={() => router.push('/share')} />
@@ -131,10 +133,6 @@ export default function Today() {
 
   const asOf = new Date(data.balance.asOf);
   const updated = `${asOf.toDateString() === new Date().toDateString() ? 'today' : fmtShort(todayFromDate(asOf))} at ${asOf.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
-  const paidThisHalf = data.payments.filter(
-    (p) => p.paidOn >= halfStart(todayISO, data.settings.splitDay) && !p.incoming && p.targetType !== 'income',
-  ).length;
-
   const safeCard = (
     <Card pad={wide ? 22 : 0} style={wide ? undefined : { backgroundColor: 'transparent', borderWidth: 0 }}>
       <Pressable accessibilityRole="button" onPress={() => router.push('/accounts')}>
@@ -143,7 +141,7 @@ export default function Today() {
         </T>
       </Pressable>
       <T muted size={16} style={{ marginTop: 10 }}>
-        {stale || !count ? 'Estimated available' : 'Safe to spend'}
+        {stale || !count || incomplete ? 'Estimated available' : 'Safe to spend'}
       </T>
       <T
         size={wide ? 64 : 56}
@@ -170,18 +168,25 @@ export default function Today() {
           <View key={i} style={{ flex: n / scale, backgroundColor: [C.green, C.gold, '#9EA8BC'][i] }} />
         ))}
       </View>
-      <Line label="Set aside for payments" value={money(reserved)} color={C.gold} />
+      <Line label="Keep for upcoming bills" value={money(reserved)} color={C.gold} />
       <Line label="Safety buffer" value={money(f.floor)} />
-      {!!f.assumed && <Line label="Assumed since update" value={money(f.assumed, { sign: true })} />}
       {!!f.pending && <Line label="Pending payments" value={money(-f.pending)} />}
+      {household.link?.account === portfolio.active && (
+        <Row
+          compact
+          last
+          label={(household.link.viewer ? 'View only · ' : '') + household.link.folder}
+          sub={
+            household.status === 'Folder checked'
+              ? 'Folder checked ' + household.checkedAt
+              : household.status || 'Waiting for drive'
+          }
+          onPress={share}
+        />
+      )}
       {stale && <T color={C.gold}>Refresh your balance to confirm expected activity.</T>}
-      <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
-        <Btn title="Update balance" onPress={() => router.push('/update-balance')} style={{ flex: 1 }} />
-        <Btn kind="secondary" title="Can I afford it?" onPress={() => router.push('/quick-add')} style={{ flex: 1 }} />
-      </View>
-      <T muted size={13} style={{ marginTop: 8 }}>
-        Preview a purchase to see what you’d have left after bills.
-      </T>
+      {incomplete && <T color={C.gold}>Some card charges aren’t included yet. Choose their cards in Bills.</T>}
+      {!viewOnly && (editor ?? <Btn title="Update balance" onPress={() => setEditing(true)} style={{ marginTop: 12 }} />)}
     </Card>
   );
 
@@ -193,36 +198,17 @@ export default function Today() {
 
   const keepCard = (
     <Card>
-      <H2
-        right={
-          paidThisHalf > 0 ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Icon name="check" size={14} color={C.green} stroke={2.4} />
-              <T size={13} color={C.green}>{`${paidThisHalf} recorded`}</T>
-            </View>
-          ) : undefined
-        }
-      >
-        {f.safeUntil ? 'Bills through ' + fmtShort(f.safeUntil) : 'Through ' + fmtShort(f.lowest.date)}
-      </H2>
-      {f.keepItems.length === 0 ? (
-        <T muted size={13} style={{ paddingVertical: 8 }}>
-          Nothing due before then.
-        </T>
-      ) : null}
-      {f.keepItems
-        .filter((e) => !e.overdue)
-        .map((e) => (
-          <KeepRow key={e.key} e={e} />
-        ))}
-      <Btn title="Add bill" kind="secondary" icon="plus" onPress={addBill} />
-      <View style={{ height: 8 }} />
-      <Btn
-        title="Allocate available money"
-        disabled={stale || !count || f.safeToUse <= 0}
-        kind="secondary"
-        onPress={() => router.push('/use-money')}
-      />
+      <H2 right={'Next ' + Math.min(30, horizon) + ' days'}>Coming up</H2>
+      <T muted size={13}>
+        {viewOnly
+          ? 'Checked items are already in the bank balance.'
+          : 'Check what’s already in your bank balance. Tap an amount to change it for this date.'}
+      </T>
+      {!checklist.length && <T muted>No income or bills due.</T>}
+      {checklist.map((e) => (
+        <BillDue key={e.key} event={e} when={e.overdue ? e.sub : fmtDay(e.date) + (e.estimate ? ' · Estimate' : '')} />
+      ))}
+      <Btn title="See all due dates" kind="secondary" onPress={() => router.push('/timeline')} />
     </Card>
   );
 
@@ -251,7 +237,6 @@ export default function Today() {
   );
 
   if (wide) {
-    const coming = f.events.slice(0, 6);
     return (
       <Screen maxWidth={1100}>
         {header}
@@ -260,9 +245,11 @@ export default function Today() {
           <View style={{ width: '40%', minWidth: 315, gap: 16 }}>
             {safeCard}
             {attention}
-            {keepCard}
+            <CardBudget compact />
+            <MonthlyBudget />
           </View>
           <View style={{ flex: 1, gap: 16, minWidth: 0 }}>
+            {keepCard}
             {ahead}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
               {f.periods.slice(0, 3).map((p) => (
@@ -278,25 +265,6 @@ export default function Today() {
                 </Card>
               ))}
             </View>
-            <Card>
-              <H2 right="Amount · balance after">Coming up</H2>
-              {coming.map((e, i) => (
-                <Row
-                  key={e.key}
-                  onPress={() => router.push('/timeline')}
-                  label={e.label}
-                  sub={`${fmtDay(e.date)} · ${e.sub}`}
-                  amount={money(e.amount, { sign: true })}
-                  amountColor={e.amount > 0 ? C.green : e.date === f.lowest.date ? C.gold : C.text}
-                  last={i === coming.length - 1}
-                  right={
-                    <T muted style={{ width: 80, textAlign: 'right' }}>
-                      {money(e.balanceAfter)}
-                    </T>
-                  }
-                />
-              ))}
-            </Card>
           </View>
         </View>
       </Screen>
@@ -308,41 +276,12 @@ export default function Today() {
       {header}
       {shortfall}
       {safeCard}
-      {ahead}
       {attention}
       {keepCard}
+      <MonthlyBudget />
+      <CardBudget compact />
+      {ahead}
     </Screen>
-  );
-}
-
-function KeepRow({ e }: { e: ForecastEvent }) {
-  const canTick = e.type !== 'spending';
-  return (
-    <Row
-      label={e.label}
-      sub={`${e.overdue ? '' : 'Due '}${e.overdue ? e.sub : `${fmtDay(e.due)}${e.autopay ? ' · autopay' : ''}`}`}
-      amount={money(-e.amount)}
-      amountColor={e.overdue ? C.red : undefined}
-      left={
-        canTick ? (
-          <Pressable
-            onPress={() =>
-              router.push({ pathname: e.type === 'card' ? '/card-payment' : '/mark-paid', params: { key: e.key } })
-            }
-            accessibilityRole="button"
-            accessibilityLabel={`Mark ${e.label} as paid`}
-            hitSlop={10}
-            style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
-          >
-            <View
-              style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: e.overdue ? C.red : C.muted }}
-            />
-          </Pressable>
-        ) : (
-          <View style={{ width: 28 }} />
-        )
-      }
-    />
   );
 }
 
@@ -357,11 +296,6 @@ function Line({ label, value, color }: { label: string; value: string; color?: s
       </T>
     </View>
   );
-}
-
-function halfStart(todayISO: string, split: number) {
-  const day = Number(todayISO.slice(8, 10));
-  return day <= split ? `${todayISO.slice(0, 8)}01` : `${todayISO.slice(0, 8)}${String(split + 1).padStart(2, '0')}`;
 }
 
 function todayFromDate(d: Date) {

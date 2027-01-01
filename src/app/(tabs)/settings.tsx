@@ -96,6 +96,20 @@ export default function Settings() {
           />
         </View>
         <Row
+          label="Keep checked items"
+          sub="After you check them off"
+          right={
+            <Stepper
+              value={s.checkedDays ?? 10}
+              min={1}
+              max={30}
+              step={1}
+              suffix={(s.checkedDays ?? 10) === 1 ? ' day' : ' days'}
+              onChange={(v) => set({ checkedDays: v })}
+            />
+          }
+        />
+        <Row
           label="Look ahead"
           sub="How far the forecast runs"
           right={
@@ -178,27 +192,21 @@ export default function Settings() {
       </Card>
 
       <Card pad={14}>
-        <H2>Sharing, backup and history</H2>
-        <Row label="Share plan" sub="Summary, file or shared folder" onPress={() => go('/share')} right={chevron} />
+        <H2>Sharing and backup</H2>
+        <Row label="Share plan" sub="Household sync, summary or file" onPress={() => go('/share')} right={chevron} />
         <Row
           label="Backup and Excel"
           sub="Save a backup file and an Excel workbook, or restore"
           onPress={() => go('/backup')}
           right={chevron}
         />
-        <Row
-          label="History and export"
-          sub="Every half-month, kept on this device"
-          onPress={() => go('/history')}
-          right={chevron}
-          last
-        />
       </Card>
 
       <Card pad={14}>
         <H2>Privacy</H2>
         <T muted size={13}>
-          Mirva saves your plan locally. Device backups may include it. Exported files are unencrypted.
+          Mirva saves locally. Optional household sync writes readable copies to your chosen folder. Exports and device backups
+          can also contain your plan.
         </T>
         {(Platform.OS === 'android' || Platform.OS === 'ios') && (
           <Row

@@ -1,6 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Platform, View } from 'react-native';
+import { Dropdown, categoryIcon } from '../ui/Dropdown';
+import { commonCategories } from '../core/budget';
 import { newId, remove, upsert } from '../core/actions';
 import { PasteBills } from '../ui/PasteBills';
 import { DateField } from '../ui/DateField';
@@ -11,7 +13,7 @@ import { occurrences } from '../core/schedule';
 import { addDays } from '../core/dates';
 import type { Bill, Cadence, CardPlan, CreditCard, Income, MirvaData, Loan, SavingsAccount, SavingsGoal } from '../core/types';
 import { useStore } from '../state/store';
-import { Btn, Card, Field, Pill, Screen, Segmented, T, Toggle, useWide, H2, Row } from '../ui/kit';
+import { Btn, Card, Field, Screen, Segmented, T, Toggle, useWide, H2 } from '../ui/kit';
 import { money, parseMoney } from '../ui/theme';
 
 type Kind = 'bill' | 'card' | 'loan' | 'income' | 'goal' | 'account';
@@ -29,6 +31,7 @@ export default function Edit() {
   const { data, update, todayISO, forecast } = useStore();
   const wide = useWide();
   const [mode, setMode] = useState<'bill' | 'loan' | 'paste'>(paste ? 'paste' : kind === 'loan' ? 'loan' : 'bill');
+  const [customCategory, setCustomCategory] = useState(false);
   const [list, setList] = useState('');
   const adding = !id && (!kind || kind === 'bill' || kind === 'loan');
   const original = data.bills.find((b) => kind === 'bill' && b.id === id);
@@ -45,7 +48,6 @@ export default function Edit() {
   const existing = findExisting(data, kind ?? 'bill', id);
   const [v, setV] = useState<Record<string, string>>(() => toForm(kind ?? 'bill', existing, todayISO));
   const [flags, setFlags] = useState<Record<string, boolean>>(() => ({
-    autopay: (existing as Bill | undefined)?.autopay ?? false,
     estimate: (existing as Bill | undefined)?.estimate ?? false,
     active: (existing as CreditCard | undefined)?.active ?? true,
     promo: !!(existing as CreditCard | undefined)?.promoUntil,
@@ -91,17 +93,20 @@ export default function Edit() {
     ...(existing as Bill | undefined),
     id: id ?? 'preview',
     name: v.name || 'Bill',
+    category: v.category?.trim() || undefined,
     amount: num('amount'),
     cadence: cadence(v),
-    autopay: flags.autopay,
+    autopay: false,
     estimate: flags.estimate,
     weekend: (existing as Bill | undefined)?.weekend ?? 'none',
     startDate: v.startDate,
     cardSource: v.cardSource?.trim() || undefined,
+    cardId: v.cardSource ? v.cardId || undefined : undefined,
   };
   const loan: Loan = {
     id: id ?? 'preview',
     name: v.name || 'Loan',
+    category: v.category?.trim() || undefined,
     apr: num('apr'),
     balance: num('balance'),
     payment: num('amount'),
@@ -207,7 +212,7 @@ export default function Edit() {
         options={[
           { value: 'bill', label: 'Bill' },
           { value: 'loan', label: 'Loan' },
-          ...(adding ? [{ value: 'paste' as const, label: 'Paste list' }] : []),
+          ...(adding ? [{ value: 'paste' as const, label: 'Import' }] : []),
         ]}
       />
     ) : null;
@@ -225,13 +230,6 @@ export default function Edit() {
       }
     >
       {selector}
-      {k === 'bill' && !id && (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          {['Rent', 'Electricity', 'Internet', 'Water', 'Phone', 'Insurance'].map((name) => (
-            <Pill key={name} title={name} on={v.name === name} onPress={() => setV((old) => ({ ...old, name }))} />
-          ))}
-        </View>
-      )}
       <Field
         label="Name"
         {...f('name')}
@@ -251,9 +249,44 @@ export default function Edit() {
         autoFocus={!existing}
       />
 
+      {(k === 'bill' || k === 'loan') && (
+        <>
+          <Dropdown
+            label="Category"
+            value={customCategory ? 'new' : v.category ? 'cat:' + v.category : ''}
+            options={[
+              { value: '', label: 'Uncategorized', icon: 'tag' },
+              ...[
+                ...new Set([...commonCategories, ...data.bills.map((b) => b.category), ...data.loans.map((l) => l.category)]),
+              ].flatMap((cat) => (cat ? [{ value: 'cat:' + cat, label: cat, icon: categoryIcon(cat) }] : [])),
+              { value: 'new', label: 'New category', icon: 'plus' },
+            ]}
+            onChange={(val) => {
+              setCustomCategory(val === 'new');
+              f('category').onChangeText(val.startsWith('cat:') ? val.slice(4) : '');
+            }}
+          />
+          {customCategory && <Field label="New category" {...f('category')} autoFocus />}
+        </>
+      )}
       {k === 'bill' || k === 'income' ? (
         <>
-          <Field label={k === 'income' ? 'Take-home amount' : 'Amount'} {...f('amount')} keyboard="decimal-pad" big />
+          {k === 'bill' ? (
+            <Row2>
+              <Field label="Amount" {...f('amount')} keyboard="decimal-pad" />
+              <Dropdown
+                label="Amount type"
+                value={flags.estimate ? 'estimate' : 'actual'}
+                options={[
+                  { value: 'actual', label: 'Actual' },
+                  { value: 'estimate', label: 'Estimate' },
+                ]}
+                onChange={(val) => setFlags((o) => ({ ...o, estimate: val === 'estimate' }))}
+              />
+            </Row2>
+          ) : (
+            <Field label="Take-home amount" {...f('amount')} keyboard="decimal-pad" big />
+          )}
           {k === 'bill' && (
             <DateField
               label="Next due"
@@ -265,54 +298,41 @@ export default function Edit() {
             />
           )}
           <CadenceFields v={v} setV={setV} bill={k === 'bill'} />
-          {preview && <T weight="semibold">{'Estimated available after this bill · ' + money(preview.safeToUse)}</T>}
-          {k === 'bill' && (
+          {k === 'bill' ? (
             <>
-              <Segmented
+              <Dropdown
                 label="Paid from"
-                value={v.cardSource !== undefined ? 'card' : 'cash'}
+                value={
+                  v.cardSource === undefined ? 'cash' : data.cards.some((c) => c.id === v.cardId) ? 'card:' + v.cardId : 'other'
+                }
                 options={[
-                  { value: 'cash', label: 'Checking' },
-                  { value: 'card', label: 'Credit card' },
+                  { value: 'cash', label: data.accountName ?? 'Checking', icon: 'bills' },
+                  ...data.cards.map((c) => ({ value: 'card:' + c.id, label: c.name, icon: 'bills' })),
+                  { value: 'other', label: 'Other card', icon: 'plus' },
                 ]}
                 onChange={(source) =>
                   setV((old) => {
                     const next = { ...old };
-                    if (source === 'cash') delete next.cardSource;
-                    else next.cardSource = 'Credit';
+                    const card = data.cards.find((c) => 'card:' + c.id === source);
+                    if (source === 'cash') {
+                      delete next.cardSource;
+                      delete next.cardId;
+                    } else {
+                      next.cardId = card?.id ?? '';
+                      next.cardSource = card?.name ?? '';
+                    }
                     return next;
                   })
                 }
               />
-              {v.cardSource !== undefined && (
-                <Field
-                  label="Card name"
-                  {...f('cardSource')}
-                  hint="Tracked here only. Add your card payment separately to include it in checking."
-                />
+              {v.cardSource !== undefined && !data.cards.some((c) => c.id === v.cardId) && (
+                <Field label="Card name" {...f('cardSource')} hint="Add the card in Bills to include its payments." />
               )}
+              {!wide && preview && <T muted>Available after bills · {money(preview.safeToUse)}</T>}
             </>
-          )}
-          {k === 'bill' ? (
-            <Card pad={4}>
-              <Toggle
-                label="Autopay"
-                sub="Marks itself paid on the due date"
-                value={flags.autopay}
-                onChange={(b) => setFlags((o) => ({ ...o, autopay: b }))}
-              />
-              <Toggle
-                label="Amount changes"
-                sub="Power, water: use your best estimate"
-                value={flags.estimate}
-                onChange={(b) => setFlags((o) => ({ ...o, estimate: b }))}
-                last
-              />
-            </Card>
           ) : (
             <T muted size={13}>
-              Paydays on a weekend count on the Friday before. Add dated pay changes, like after the Social Security cap, on the
-              Income screen.
+              Weekend paydays move to Friday.
             </T>
           )}
         </>
@@ -321,26 +341,28 @@ export default function Edit() {
       {k === 'card' ? (
         <>
           <Row2>
-            <Field label="Statement balance" {...f('statement')} keyboard="decimal-pad" />
-            <Field label="Full balance" {...f('full')} keyboard="decimal-pad" />
+            <Field label="Statement balance" hint="Still due on this statement" {...f('statement')} keyboard="decimal-pad" />
+            <Field
+              label="Full balance"
+              hint="Total owed before today’s scheduled charges"
+              {...f('full')}
+              keyboard="decimal-pad"
+            />
           </Row2>
           <Row2>
             <Field label="Minimum due" {...f('minimum')} keyboard="decimal-pad" />
             <Field label="Due day of month" {...f('dueDay')} keyboard="number-pad" />
           </Row2>
-          <Field label="Interest rate (APR %)" {...f('apr')} keyboard="decimal-pad" />
-          <T muted size={13}>
-            Your plan each month
-          </T>
-          <Segmented
-            label="Your plan each month"
-            value={(v.plan as CardPlan) || 'statement'}
-            onChange={(p) => setV((o) => ({ ...o, plan: p }))}
+          <Field label="Interest rate (APR %)" hint="Optional" {...f('apr')} keyboard="decimal-pad" />
+          <Dropdown
+            label="Monthly payment"
+            value={v.plan || 'statement'}
+            onChange={f('plan').onChangeText}
             options={[
               { value: 'minimum', label: 'Minimum' },
-              { value: 'statement', label: 'Statement' },
-              { value: 'full', label: 'All' },
-              { value: 'custom', label: 'Set' },
+              { value: 'statement', label: 'Statement balance' },
+              { value: 'full', label: 'Full balance' },
+              { value: 'custom', label: 'Set amount' },
             ]}
           />
           {v.plan === 'custom' ? <Field label="Planned payment" {...f('planAmount')} keyboard="decimal-pad" /> : null}
@@ -353,7 +375,7 @@ export default function Edit() {
             />
             <Toggle
               label="Active"
-              sub="Paused cards keep their history"
+              sub="Include payments in the forecast"
               value={flags.active}
               onChange={(b) => setFlags((o) => ({ ...o, active: b }))}
               last
@@ -371,7 +393,7 @@ export default function Edit() {
       {k === 'loan' ? (
         <>
           {converting && <T>This replaces the bill. Your payment will only count once.</T>}
-          <T muted>Enter this once. The monthly payment is an automatic cash bill until the loan is paid off.</T>
+
           <Row2>
             <Field label="Balance" {...f('balance')} keyboard="decimal-pad" />
             <Field label="Interest rate (APR %)" {...f('apr')} keyboard="decimal-pad" />
@@ -407,7 +429,7 @@ export default function Edit() {
       {existing && !converting ? <Btn kind="danger" title={`Delete ${TITLES[k]}`} onPress={del} /> : null}
     </Screen>
   );
-  if (!wide) return editor;
+  if (!wide || !['bill', 'loan'].includes(k)) return editor;
   const plan = preview ?? forecast;
   return (
     <View style={{ flex: 1, flexDirection: 'row' }}>
@@ -420,12 +442,6 @@ export default function Edit() {
           <T muted>{preview ? 'Before editing · ' + money(forecast.safeToUse) : 'Estimated available'}</T>
           <BalanceChart f={plan} baseline={preview ? forecast : undefined} height={210} />
           <ChartLegend f={plan} />
-        </Card>
-        <Card>
-          <H2>Upcoming</H2>
-          {plan.events.slice(0, 6).map((e) => (
-            <Row key={e.key} label={e.label} sub={e.date} amount={money(e.amount, { sign: true })} />
-          ))}
         </Card>
       </Screen>
       <View style={{ width: '47%', maxWidth: 620, borderLeftWidth: 1, borderColor: '#333' }}>{editor}</View>
@@ -459,11 +475,10 @@ function CadenceFields({
   const kind = v.cadence || 'monthly';
   return (
     <View style={{ gap: 10 }}>
-      <T muted size={13}>
-        How often
-      </T>
-      <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-        {Object.entries({
+      <Dropdown
+        label="How often"
+        value={kind}
+        options={Object.entries({
           monthly: 'Monthly',
           semimonthly: 'Twice a month',
           weekly: 'Weekly',
@@ -471,15 +486,11 @@ function CadenceFields({
           quarterly: 'Quarterly',
           yearly: 'Yearly',
           once: 'Once',
-        }).map(([key, label]) => (
-          <Pill
-            key={key}
-            title={label}
-            on={key === kind}
-            onPress={() => setV((o) => ({ ...o, cadence: key, day: o.day || '1', day2: o.day2 || '15' }))}
-          />
-        ))}
-      </View>
+        }).map(([value, label]) => ({ value, label }))}
+        onChange={(key) =>
+          setV((o) => ({ ...o, cadence: key, day: o.day || '1', day2: o.day2 || (o.day === '15' ? '1' : '15') }))
+        }
+      />
       {!bill && kind === 'monthly' ? (
         <Field
           label="Day of month"
@@ -547,7 +558,7 @@ function toForm(k: Kind, e: unknown, todayISO: string): Record<string, string> {
       plan: 'statement',
     };
   const any = e as Record<string, never>;
-  const out: Record<string, string> = { name: any.name ?? '' };
+  const out: Record<string, string> = { name: any.name ?? '', category: any.category ?? '' };
   if (k === 'bill' || k === 'income') {
     const x = e as Bill | Income;
     out.anchor = occurrences(x.cadence, todayISO, addDays(todayISO, 370))[0] ?? todayISO;
@@ -555,7 +566,10 @@ function toForm(k: Kind, e: unknown, todayISO: string): Record<string, string> {
       out.startDate = x.startDate;
       if (x.startDate > todayISO) out.anchor = x.startDate;
     }
-    if ('cardSource' in x && x.cardSource) out.cardSource = x.cardSource;
+    if ('cardSource' in x && x.cardSource) {
+      out.cardSource = x.cardSource;
+      out.cardId = x.cardId ?? '';
+    }
     out.amount = s(x.amount);
     out.cadence = x.cadence.kind;
     if (x.cadence.kind === 'monthly') out.day = s(x.cadence.day);

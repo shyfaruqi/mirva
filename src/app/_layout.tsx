@@ -89,10 +89,6 @@ function Gate() {
       <View style={{ flex: 1 }} pointerEvents={unsaved ? 'none' : 'auto'}>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg }, animation: 'fade' }}>
           <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="mark-paid" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
-          <Stack.Screen name="quick-add" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
-          <Stack.Screen name="update-balance" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
-          <Stack.Screen name="card-payment" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         </Stack>
       </View>
     </>
