@@ -120,6 +120,7 @@ export function scheduledEvents(data: MirvaData, from: ISODate, to: ISODate): Ra
   const base = { overdue: false, autopay: false, estimate: false };
   for (const inc of data.incomes) {
     for (const o of shiftedOccurrences(inc.cadence, inc.weekend, from, to)) {
+      if (inc.startDate && o.due < inc.startDate) continue;
       ev.push({
         ...base,
         key: paymentKey('income', inc.id, o.due),
@@ -245,7 +246,7 @@ export function buildForecast(data: MirvaData, todayISO: ISODate): Forecast {
   // An occurrence frozen on first allocation or rollover takes precedence over a regenerated schedule.
   const byKey = new Map([...past, ...scheduled, ...(data.obligations ?? [])].map((e) => [e.key, e]));
   for (const e of byKey.values()) {
-    if (e.date > horizonEnd || (e.type === 'income' && s.countPaychecks === 'arrived')) continue;
+    if (e.date > horizonEnd) continue;
     const left = remaining(e, paid);
     if (!left) continue;
     if (e.date < todayISO) {
@@ -272,8 +273,7 @@ export function buildForecast(data: MirvaData, todayISO: ISODate): Forecast {
       });
     }
   }
-  // Use the actual posting date after weekend shifts. Credits fund that day's
-  // payments, while the opening balance still caps what can be spent now.
+  // Display scheduled credits first. Only the bank balance funds spending.
   raw.sort((a, b) => a.date.localeCompare(b.date) || Math.sign(b.amount) - Math.sign(a.amount) || compareSchedule(a, b));
 
   let minor = cents(start);
@@ -286,7 +286,6 @@ export function buildForecast(data: MirvaData, todayISO: ISODate): Forecast {
   });
 
   const floor = s.safetyFloor;
-  const safeToUse = Math.max(0, dollars(cents(lowest.amount) - cents(floor)));
   const paychecks = events.filter((e) => e.type === 'income' && e.amount > 0);
   const firstDate = paychecks[0]?.date;
   const nextPayday = firstDate
@@ -299,8 +298,11 @@ export function buildForecast(data: MirvaData, todayISO: ISODate): Forecast {
     return true;
   });
   const safeUntil = nextPayday?.date ?? null;
-  const keepUntil = nextPayday ? nextPayday.date : horizonEnd;
+  const keepUntil = nextPayday && nextPayday.date > todayISO ? addDays(nextPayday.date, -1) : (nextPayday?.date ?? horizonEnd);
   const keepItems = events.filter((e) => e.amount < 0 && e.date <= keepUntil);
+  // Reserve today’s bills until confirmed. Future payday bills use that day’s projected cash flow.
+  const cashAfterBills = total([start, ...keepItems.map((e) => e.amount)]);
+  const safeToUse = Math.max(0, dollars(cents(Math.min(lowest.amount, cashAfterBills)) - cents(floor)));
   const shortfall = lowest.amount < floor ? { amount: round2(floor - lowest.amount), date: lowest.date } : null;
 
   const daily: Forecast['daily'] = [];

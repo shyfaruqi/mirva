@@ -23,7 +23,7 @@ export const bindingSchema = z.object({
   cursor: token,
   account: z.int().nonnegative(),
   folder: z.string(),
-  provider: z.enum(['OneDrive', 'Google Drive', 'iCloud Drive', 'Local folder', 'Shared folder']),
+  provider: z.enum(['OneDrive', 'Google Drive', 'iCloud Drive', 'Dropbox', 'Local folder', 'Shared folder']),
   viewer: z.boolean(),
   cloud: driveRef.optional(),
 });
@@ -33,7 +33,12 @@ export type Choice = 'device' | 'folder';
 export type Conflict = { key: string; description: string; device: string; folder: string };
 export const prefix = 'MirvaSync-';
 export const filePattern = /^MirvaSync-([a-f0-9]{24})(?:-([a-f0-9]{24}))?(?:-([a-f0-9]{24}))?\.json$/;
-const revision = z.object({ format: z.literal('mirva-household-1'), id: token, parents: z.array(token).max(2), plan: schema });
+const revision = z.object({
+  format: z.literal('mirva-household-1'),
+  id: token,
+  parents: z.array(token).max(2),
+  plan: schema,
+});
 export function readRevision(text: string) {
   const value = JSON.parse(text);
   return value?.format === 'mirva-household-1' ? onDevice(revision.parse(value).plan) : undefined;
@@ -43,6 +48,7 @@ export function sharedPlan(d: MirvaData) {
   // Security and notification preferences belong to the device.
   const settings = {
     ...d.settings,
+    appearance: undefined,
     appLock: false,
     notifications: false,
     reminders: { billsDue: false, payday: false, shortfall: false },
@@ -52,8 +58,8 @@ export function sharedPlan(d: MirvaData) {
 export function onDevice(plan: MirvaData, local?: MirvaData): MirvaData {
   const result = sharedPlan(plan);
   if (local) {
-    const { appLock, notifications, reminders } = local.settings;
-    result.settings = { ...result.settings, appLock, notifications, reminders };
+    const { appearance, appLock, notifications, reminders } = local.settings;
+    result.settings = { ...result.settings, appearance, appLock, notifications, reminders };
   }
   return result;
 }
@@ -146,7 +152,8 @@ export function reconcile(base: MirvaData, device: MirvaData, folder: MirvaData,
     const kind = k.split(':')[0];
     if (part.row !== undefined) {
       if (kind === 'settings') (out.settings as Record<string, unknown>)[k.slice(9)] = part.row;
-      else if (['accounts', 'goals', 'history'].includes(kind)) (out.savings as Record<string, unknown[]>)[kind].push(part.row);
+      else if (['accounts', 'goals', 'history'].includes(kind))
+        (out.savings as Record<string, unknown[]>)[kind].push(part.row);
       else if (Array.isArray(out[kind])) out[kind].push(part.row);
       else out[kind] = part.row;
     }

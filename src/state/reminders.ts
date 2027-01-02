@@ -25,10 +25,12 @@ export function schedule(p: Portfolio, today: string) {
         if (!a.settings.notifications) continue;
         const f = buildForecast(a, today);
         const r = a.settings.reminders;
-        if (r.shortfall && f.shortfall) add(addDays(f.shortfall.date, -1), 'Review an upcoming shortfall.');
+        if (r.shortfall && f.lowest.amount < Math.max(f.floor, a.settings.warning ?? 0))
+          add(addDays(f.lowest.date, -1), 'Review an upcoming low balance.');
         for (const e of f.events) {
           if (e.type === 'income' && r.payday) add(e.date, 'Payday reminder · update your balance.');
-          if (e.amount < 0 && e.type !== 'spending' && r.billsDue) add(addDays(e.date, -3), 'Check payments due in three days.');
+          if (e.amount < 0 && e.type !== 'spending' && r.billsDue)
+            add(addDays(e.date, -3), 'Check payments due in three days.');
         }
       }
       await Notifications.cancelAllScheduledNotificationsAsync();

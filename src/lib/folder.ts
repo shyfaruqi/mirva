@@ -47,6 +47,10 @@ function wrap(dir: Directory, viewer: boolean): Selected {
 export async function pickHouse() {
   return wrap(await Directory.pickDirectoryAsync(), false);
 }
+export async function folderLocation() {
+  const uri = await AsyncStorage.getItem(storageKey);
+  return uri ? decodeURIComponent(uri) : undefined;
+}
 export async function reopenHouse(viewer: boolean) {
   const uri = await AsyncStorage.getItem(storageKey);
   if (uri) {

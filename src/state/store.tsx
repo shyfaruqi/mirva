@@ -1,8 +1,9 @@
+import { syncSavings, standalone } from '../core/goals';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { useSyncExternalStoreWithSelector } from 'use-sync-external-store/with-selector';
-import { single } from '../core/accounts';
+import { single, joinAccount } from '../core/accounts';
 import { rollForward } from '../core/actions';
 import { today } from '../core/dates';
 import { buildForecast } from '../core/forecast';
@@ -92,6 +93,7 @@ function createStore() {
     expected: MirvaData,
     root?: string,
     ref?: DriveRef,
+    replace = false,
   ) {
     if (!loaded || demo || busy || failure || running || actual.accounts[actual.active] !== expected)
       throw Error('Wait for changes to save and try again.');
@@ -137,12 +139,20 @@ function createStore() {
         if (!root) throw Error('Wait for the household owner to finish syncing.');
         id = tree.heads[0];
         const plan = onDevice(await tree.latest());
-        next = { ...start, active: start.accounts.length, accounts: [...start.accounts, plan] };
+        next = joinAccount(start, rollForward(plan, date), date, replace);
       }
       if (!valid()) throw Error('Plan changed. Join the saved folder to continue.');
       await selected.keep();
       if (!valid()) throw Error('Plan changed. Try joining again.');
-      link = { provider, cloud: ref, root: root ?? id, cursor: id, account: next.active, folder: selected.name, viewer };
+      link = {
+        provider,
+        cloud: ref,
+        root: root ?? id,
+        cursor: id,
+        account: next.active,
+        folder: selected.name,
+        viewer,
+      };
       directory = selected;
       status = 'Folder connected';
       change(() => ({ ...next }), true);
@@ -228,7 +238,16 @@ function createStore() {
       cachedDate = date;
     }
     return {
-      household: { link: demo ? undefined : link, status, checkedAt, running, conflicts, connectHouse, disconnect, sync },
+      household: {
+        link: demo ? undefined : link,
+        status,
+        checkedAt,
+        running,
+        conflicts,
+        connectHouse,
+        disconnect,
+        sync,
+      },
       viewOnly: !demo && !!link?.viewer && link.account === portfolio.active,
       ready: loaded,
       saving: busy,
@@ -372,7 +391,18 @@ function createStore() {
     restore(single());
   }
   function update(fn: (d: MirvaData, t: string) => MirvaData) {
-    change((p) => ({ ...p, accounts: p.accounts.map((a, i) => (i === p.active ? fn(a, date) : a)) }));
+    function updateAccount(a: MirvaData) {
+      const next = fn(a, date);
+      if (
+        same(next.savings, a.savings) &&
+        same(next.settings.funding, a.settings.funding) &&
+        next.settings.paysBills === a.settings.paysBills &&
+        (!standalone(next) || next.balance.amount === a.balance.amount)
+      )
+        return next;
+      return syncSavings(rollForward(next, date));
+    }
+    change((p) => ({ ...p, accounts: p.accounts.map((a, i) => (i === p.active ? updateAccount(a) : a)) }));
   }
   function retry() {
     failure = '';

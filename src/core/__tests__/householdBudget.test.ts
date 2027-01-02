@@ -2,7 +2,7 @@ import { it, expect } from 'vitest';
 import { emptyData } from '../types';
 import { markPaid, moveToSavings, setBalance, rollForward } from '../actions';
 import { buildForecast } from '../forecast';
-import { balanceChecklist, firstHistoryMonth, paymentDates } from '../paychecks';
+import { activityDate, balanceChecklist, firstHistoryMonth, paymentDates } from '../paychecks';
 import { currencyInput } from '../money';
 import { folderInvitation } from '../folderInvite';
 const day = '2027-12-31';
@@ -23,6 +23,35 @@ function plan() {
   ];
   return d;
 }
+it('places an early card payment before upcoming bills while keeping its due date', () => {
+  const d = plan();
+  d.cards = [
+    {
+      id: 'c',
+      name: 'Travel',
+      fullBalance: 800,
+      statementBalance: 600,
+      minimum: 50,
+      dueDay: 15,
+      apr: 12,
+      plan: 'minimum',
+      active: true,
+    },
+  ];
+  const paid = markPaid(d, {
+    targetType: 'card',
+    targetId: 'c',
+    label: 'Travel',
+    dueDate: '2028-01-15',
+    paidOn: day,
+    cleared: true,
+    amount: 50,
+  });
+  const rows = balanceChecklist(paid, buildForecast(paid, '2028-01-01'));
+  expect(rows.map(activityDate)).toEqual([day, '2028-01-01']);
+  expect(rows[0]).toMatchObject({ included: true, due: '2028-01-15', paidOn: day });
+  expect(paymentDates(rows[0])).toContain('Due Jan 15');
+});
 it('shows both dates across New Year, retains paid months and does not deduct twice', () => {
   const d = markPaid(plan(), {
     targetType: 'bill',

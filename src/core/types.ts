@@ -20,6 +20,7 @@ export interface PayChange {
 }
 
 export interface Income {
+  startDate?: ISODate;
   id: string;
   name: string;
   amount: number;
@@ -48,6 +49,7 @@ export interface Bill {
 export type CardPlan = 'minimum' | 'statement' | 'full' | 'custom';
 
 export interface CreditCard {
+  readings?: { lastPayment?: string; date: ISODate; expected: number; actual: number }[];
   id: string;
   name: string;
   apr: number; // percent, e.g. 24.99
@@ -143,6 +145,14 @@ export type GroupBy = 'half' | 'paycheck' | 'month';
 
 export type Strategy = 'interest' | 'smallest' | 'emergency' | 'balanced' | 'custom';
 export interface Settings {
+  appearance?: 'Light' | 'Dark' | 'System';
+  funding?: { split: boolean; order: string[]; percentages: number[] };
+  accountType?: 'Checking' | 'Savings';
+  paysBills?: boolean;
+  warning?: number;
+  goalName?: string;
+  goalTarget?: number;
+  roomy?: boolean;
   strategy?: Strategy;
   priority?: string[];
   notifications?: boolean;
@@ -185,10 +195,10 @@ export interface MirvaData {
 export const defaultSettings: Settings = {
   safetyFloor: 500,
   checkedDays: 10,
-  horizonDays: 60,
+  horizonDays: 30,
   groupBy: 'paycheck',
   splitDay: 15,
-  countPaychecks: 'expected',
+  countPaychecks: 'arrived',
   weeklySpending: 0,
   emergencyGoal: 4000,
   reminders: { billsDue: true, payday: true, shortfall: true },

@@ -1,3 +1,4 @@
+import type { MirvaData } from '../core/types';
 import { router } from 'expo-router';
 import { type ReactNode, useState } from 'react';
 import { TextInput, View } from 'react-native';
@@ -8,9 +9,22 @@ import { Btn, Card, H2, Row, Screen, T } from './kit';
 import { detectTable, fields, mappingIssue, type Field, type Kind, type Mapping } from '../core/importTable';
 import { formats, pickTable } from '../lib/importFile';
 import { Dropdown } from './Dropdown';
-import { C, F, money } from './theme';
+import { usePalette, F, money } from './theme';
 
-export function PasteBills({ selector, text, onChange }: { selector: ReactNode; text: string; onChange: (s: string) => void }) {
+export function PasteBills({
+  selector,
+  text,
+  onChange,
+  draft,
+  onImport,
+}: {
+  draft?: MirvaData;
+  onImport?: (next: MirvaData) => void;
+  selector: ReactNode;
+  text: string;
+  onChange: (s: string) => void;
+}) {
+  const C = usePalette();
   const { data, update, todayISO } = useStore();
   const [sheets, setSheets] = useState<{ name: string; text: string }[]>([]);
   const [sheet, setSheet] = useState(0);
@@ -49,13 +63,13 @@ export function PasteBills({ selector, text, onChange }: { selector: ReactNode; 
   const table = tooMany ? undefined : detectTable(text, file || !!manual);
   const map = manual ?? table?.mapping;
   const issue = table?.error ?? (map && mappingIssue(map));
-  const rows = tooMany || issue ? [] : reviewBills(text, data, todayISO, map);
+  const rows = tooMany || issue ? [] : reviewBills(text, draft ?? data, todayISO, map);
   const mixed = rows.some(({ item }) => item && ('changes' in item || 'fullBalance' in item));
   const count = rows.filter((r) => r.item).length;
   const skipped = rows.length - count;
   return (
     <Screen
-      back="Back"
+      back={draft ? undefined : 'Back'}
       title="Import"
       footer={
         <Btn
@@ -66,6 +80,10 @@ export function PasteBills({ selector, text, onChange }: { selector: ReactNode; 
           }
           disabled={!count}
           onPress={() => {
+            if (draft && onImport) {
+              onImport(importBills(draft, rows));
+              return;
+            }
             update((d) => importBills(d, rows));
             router.back();
           }}
@@ -103,7 +121,9 @@ export function PasteBills({ selector, text, onChange }: { selector: ReactNode; 
         autoCapitalize="none"
         autoCorrect={false}
         textAlignVertical="top"
-        placeholder={'Rent $1,450 due on the 1st\nInternet, 79.99, 15\nCar loan $300 20th balance $6000 20 payments left'}
+        placeholder={
+          'Rent $1,450 due on the 1st\nInternet, 79.99, 15\nCar loan $300 20th balance $6000 20 payments left'
+        }
         placeholderTextColor={C.muted}
         style={{
           height: table ? 100 : 150,
@@ -176,7 +196,9 @@ export function PasteBills({ selector, text, onChange }: { selector: ReactNode; 
                     }
                     options={Object.entries(fields).map(([value, label]) => ({ value, label }))}
                     value={field}
-                    onChange={(v) => setManual({ ...map, columns: map.columns.map((c, j) => (j === i ? (v as Field) : c)) })}
+                    onChange={(v) =>
+                      setManual({ ...map, columns: map.columns.map((c, j) => (j === i ? (v as Field) : c)) })
+                    }
                   />
                 </View>
               ))}
@@ -195,7 +217,10 @@ export function PasteBills({ selector, text, onChange }: { selector: ReactNode; 
         <Card>
           <H2 right={`${count} ready`}>Review</H2>
           {skipped > 0 && (
-            <T color={C.gold} size={13}>{`${skipped} skipped. Edit the list above to fix these lines before importing.`}</T>
+            <T
+              color={C.gold}
+              size={13}
+            >{`${skipped} skipped. Edit the list above to fix these lines before importing.`}</T>
           )}
           {rows.map(({ line, source, item, issue }, i) => {
             if (!item)
@@ -223,7 +248,9 @@ export function PasteBills({ selector, text, onChange }: { selector: ReactNode; 
                   compact
                   key={line}
                   label={item.name}
-                  sub={'Card · ' + ordinal(item.dueDay) + ' · ' + item.apr + '% APR · ' + money(item.minimum) + ' minimum'}
+                  sub={
+                    'Card · ' + ordinal(item.dueDay) + ' · ' + item.apr + '% APR · ' + money(item.minimum) + ' minimum'
+                  }
                   amount={money(item.fullBalance)}
                 />
               );

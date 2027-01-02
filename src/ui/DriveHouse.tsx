@@ -5,9 +5,10 @@ import type { Location, Service } from '../core/drive';
 import { cloud, configured, forgetCloud, supported } from '../lib/cloud';
 import { useStore } from '../state/store';
 import { Btn, Card, Field, H2, T } from './kit';
-import { C } from './theme';
+import { usePalette } from './theme';
 
 export function DriveHouse() {
+  const C = usePalette();
   const { data, portfolio, household: h, saving, demo } = useStore();
   const ref = h.link?.cloud;
   const [choice, choose] = useState<Service>();
@@ -126,15 +127,20 @@ export function DriveHouse() {
             (sending ? (
               <>
                 <T>
-                  Give {input.trim()} {edit ? 'editing' : 'read-only'} access to this household, including balances, bills and
-                  history?
+                  Give {input.trim()} {edit ? 'editing' : 'read-only'} access to this household, including balances,
+                  bills and history?
                 </T>
                 {button('Send invitation', invite)}
                 <Btn title="Cancel" disabled={working} kind="secondary" onPress={() => confirm(false)} />
               </>
             ) : (
               <>
-                <Field label="Family member’s email" value={input} onChangeText={setInput} placeholder="name@example.com" />
+                <Field
+                  label="Family member’s email"
+                  value={input}
+                  onChangeText={setInput}
+                  placeholder="name@example.com"
+                />
                 <View style={{ flexDirection: 'row', gap: 8 }}>
                   {[false, true].map((v) => (
                     <View key={String(v)} style={{ flex: 1 }}>
@@ -169,8 +175,8 @@ export function DriveHouse() {
               : 'Private test · Google requests full Drive access, including permission to change or delete files.'}
           </T>
           <T muted>
-            Mirva looks for household folders and syncs budget files. Use a test account or choose a local folder below for
-            narrower access.
+            Mirva looks for household folders and syncs budget files. Use a test account or choose a local folder below
+            for narrower access.
           </T>
           {button('Sign in to ' + provider, login)}
         </>
@@ -192,11 +198,17 @@ export function DriveHouse() {
               onPress={() => select(x)}
             />
           ))}
-          <Field label="Invited by family?" placeholder="Paste the shared folder link" value={input} onChangeText={setInput} />
-          {!!input.trim() && button('Find household', async () => select(await (await cloud(provider)).fromLink(input)), true)}
+          <Field
+            label="Invited by family?"
+            placeholder="Paste the shared folder link"
+            value={input}
+            onChangeText={setInput}
+          />
+          {!!input.trim() &&
+            button('Find household', async () => select(await (await cloud(provider)).fromLink(input)), true)}
           <T muted>
-            Create a new private folder with this account’s balance, bills, cards and history. You can invite family after it
-            saves.
+            Create a new private folder with this account’s balance, bills, cards and history. You can invite family
+            after it saves.
           </T>
           {button('Create household', async () => connect(await (await cloud(provider)).create(), true))}
         </>

@@ -1,23 +1,17 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
-import { transfer } from '../core/accounts';
-import { validMoney } from '../core/money';
 import { emptyData } from '../core/types';
 import { useStore } from '../state/store';
 import { Btn, Card, Field, H2, Row, Screen, T } from '../ui/kit';
-import { money, parseMoney } from '../ui/theme';
+import { money } from '../ui/theme';
 
 export default function Accounts() {
-  const { portfolio: p, change, todayISO } = useStore();
+  const { portfolio: p, change } = useStore();
   const [name, setName] = useState('');
   const [owner, setOwner] = useState('');
-  const [amount, setAmount] = useState('');
-  const [dest, setDest] = useState<number>();
   return (
-    <Screen title="Checking accounts" back="Back">
-      <T muted>
-        Each checking account has its own plan and safety buffer. Choose an account to work with its bills and paychecks.
-      </T>
+    <Screen title="Budgets" back="Back">
+      <T muted>Switch budgets or create a separate plan.</T>
       <Card>
         {p.accounts.map((a, i) => (
           <Row
@@ -35,16 +29,25 @@ export default function Accounts() {
       <Card>
         <H2>Savings</H2>
         {p.accounts[p.active].savings.accounts.map((a) => (
-          <Row key={a.id} label={a.name} amount={money(a.balance)} onPress={() => router.push('/savings')} />
+          <Row
+            key={a.id}
+            label={a.name}
+            amount={money(a.balance)}
+            onPress={() => router.push({ pathname: '/savings', params: { tab: 'saving' } })}
+          />
         ))}
-        <Btn title="Savings and goals" kind="secondary" onPress={() => router.push('/savings')} />
+        <Btn
+          title="Savings and goals"
+          kind="secondary"
+          onPress={() => router.push({ pathname: '/savings', params: { tab: 'saving' } })}
+        />
       </Card>
       <Card>
         <H2>Account details</H2>
         <Field label="Account name" value={name} onChangeText={setName} placeholder="Joint checking" />
         <Field label="Owner or household" value={owner} onChangeText={setOwner} placeholder="Family" />
         <Btn
-          title="Add checking account"
+          title="Add budget"
           disabled={!name.trim()}
           onPress={() => {
             change((x) => ({
@@ -70,32 +73,6 @@ export default function Accounts() {
           }}
         />
       </Card>
-      {p.accounts.length > 1 && (
-        <Card>
-          <H2>Record a completed transfer</H2>
-          <T muted>Only record transfers made since both balance updates. This adjusts both balances.</T>
-          {p.accounts.map(
-            (a, i) =>
-              i !== p.active && (
-                <Row
-                  key={i}
-                  label={'To ' + (a.accountName ?? 'Checking')}
-                  amount={i === dest ? '✓' : 'Select'}
-                  onPress={() => setDest(i)}
-                />
-              ),
-          )}
-          <Field label="Transfer amount" keyboard="decimal-pad" value={amount} onChangeText={setAmount} />
-          <Btn
-            title="Record transfer"
-            disabled={dest === undefined || !validMoney(amount) || parseMoney(amount) <= 0}
-            onPress={() => {
-              if (dest !== undefined) change((x) => transfer(x, dest, parseMoney(amount), todayISO));
-              router.back();
-            }}
-          />
-        </Card>
-      )}
     </Screen>
   );
 }

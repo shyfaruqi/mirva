@@ -11,6 +11,6 @@ export function folderInvitation(input: string) {
   return (
     'Join my household budget in Mirva.\n\n' +
     link +
-    '\n\nOpen the link and make the folder available on your device. In Mirva, open Share plan, choose the same folder and select Join household.'
+    '\n\nOpen the link and make the folder available on your device. In Mirva, open Share, choose the same folder and select Join household.'
   );
 }

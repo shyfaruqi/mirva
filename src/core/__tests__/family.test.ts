@@ -269,7 +269,7 @@ it('checks a bill without subtracting it from checking twice and restores its es
   expect(buildForecast(saved, '2028-01-02').events.some((e) => e.key === row.key)).toBe(false);
   expect(buildForecast(uncheck(saved, row), day)).toMatchObject({ start: 1000, events: [{ amount: -80 }] });
 });
-it('shows a paycheck before a bill on the same day even in arrived-only mode', () => {
+it('projects future payday first but keeps today’s unchecked bill reserved', () => {
   const d = setup();
   d.settings.countPaychecks = 'arrived';
   d.incomes = [{ id: 'pay', name: 'Pay', amount: 250, cadence: { kind: 'monthly', day: 1 }, changes: [], weekend: 'none' }];
@@ -286,7 +286,8 @@ it('shows a paycheck before a bill on the same day even in arrived-only mode', (
   ];
   const f = buildForecast(d, day);
   expect(balanceChecklist(d, f).map((e) => e.amount)).toEqual([250, -80]);
-  expect(f.safeToUse).toBe(420);
+  expect(f.safeToUse).toBe(500);
+  expect(buildForecast(d, '2028-01-01').safeToUse).toBe(420);
 });
 it('keeps same-day rows in place through check and uncheck, including overdue bills', () => {
   const d = setup();
@@ -372,11 +373,15 @@ it('edits incoming pay and a card installment without changing debt or recording
   d.cards = [card];
   d.incomes = [{ name: 'Pay', id: 'pay', amount: 500, weekend: 'none', cadence: { kind: 'monthly', day: 1 }, changes: [] }];
   d.settings.countPaychecks = 'arrived';
-  const revised = setDateAmount(d, buildForecast(d, day).events[0], 75);
+  const revised = setDateAmount(
+    d,
+    buildForecast(d, day).events.find((e) => e.type === 'card')!,
+    75,
+  );
   const result = setDateAmount(revised, upcomingChecks(revised, day)[0], 650);
   expect(upcomingChecks(result, day)[0].amount).toBe(650);
   expect(result.cards[0].fullBalance).toBe(1000);
   expect(result.payments).toHaveLength(0);
-  expect(buildForecast(result, day).events.map((e) => e.amount)).toEqual([-75]);
+  expect(buildForecast(result, day).events.map((e) => e.amount)).toEqual([650, -75]);
   expect(projectCard(result, card, day, '2028-01-12').payments[0].amount).toBe(75);
 });

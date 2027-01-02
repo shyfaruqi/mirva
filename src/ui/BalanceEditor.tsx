@@ -11,7 +11,7 @@ export function BalanceEditor({ close }: { close: () => void }) {
   return (
     <Card style={{ gap: 12 }}>
       <Field
-        label="Checking balance"
+        label={(data.settings.accountType ?? 'Checking') + ' balance'}
         currency="signed"
         value={text}
         onChangeText={setText}

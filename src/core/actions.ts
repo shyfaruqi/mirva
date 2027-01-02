@@ -1,10 +1,10 @@
 // Pure changes to the data. The app's store calls these; tests can too.
 import { withActual, categoryOf } from './budget';
-import { chargesFor, linkedCard, outstandingCards } from './cards';
+import { pendingCharges, linkedCard, outstandingCards } from './cards';
 import { paymentKey, scheduledEvents, type RawEvent } from './forecast';
 import { total } from './money';
 import { toISO, addDays, type ISODate } from './dates';
-import { savingsTotal } from './advice';
+import { savingsBalance } from './goals';
 import { occurrences } from './schedule';
 import type { CreditCard, MirvaData, LedgerEntry, Loan, Payment, PaymentKind, TargetType } from './types';
 
@@ -93,7 +93,9 @@ export function markPaid(
     ).find((e) => e.key === key);
   if (event && !existing) (d.obligations ??= []).push(event);
   const incoming = p.targetType === 'income' || (event?.amount ?? 0) > 0;
-  const prior = total(d.payments.filter((x) => paymentKey(x.targetType, x.targetId, x.dueDate) === key).map((x) => x.amount));
+  const prior = total(
+    d.payments.filter((x) => paymentKey(x.targetType, x.targetId, x.dueDate) === key).map((x) => x.amount),
+  );
   const cumulative = total([prior, p.amount]);
   const dueAmount = Math.abs(event?.amount ?? 0);
   const budget = data.dateAmounts?.[key]?.budget ?? dueAmount;
@@ -170,7 +172,7 @@ export function rollForward(data: MirvaData, todayISO: ISODate): MirvaData {
     }
     d.obligations = [...frozen.values()];
     for (const card of d.cards) {
-      const charges = chargesFor(d, card, start, addDays(todayISO, -1));
+      const charges = pendingCharges(d, card, start, addDays(todayISO, -1));
       card.fullBalance = total([card.fullBalance, ...charges.map((x) => x.amount)]);
       // Leave unpaid past dues in obligations. Don't reserve them again next month.
       if (occurrences({ kind: 'monthly', day: card.dueDay }, start, addDays(todayISO, -1)).length) {
@@ -185,7 +187,21 @@ export function rollForward(data: MirvaData, todayISO: ISODate): MirvaData {
     changed = true;
   }
   const month = todayISO.slice(0, 7);
-  const saved = savingsTotal(d);
+  const saved = savingsBalance(d);
+  // Older savings-only budgets kept a single goal in settings.
+  if (!d.settings.funding && !d.savings.goals.length && d.settings.paysBills === false && d.settings.goalTarget) {
+    const id = 'legacy-savings-target',
+      target = d.settings.goalTarget;
+    d.savings.goals.push({
+      id,
+      name: d.settings.goalName || 'Savings goal',
+      target,
+      saved: Math.min(target, Math.max(0, saved)),
+      monthly: 0,
+    });
+    d.settings.funding = { split: false, order: [id], percentages: [100] };
+    changed = true;
+  }
   const snap = d.savings.history.find((h) => h.month === month);
   if (!snap) {
     d.savings.history.push({ month, total: saved });
@@ -260,7 +276,8 @@ export function recordUse(
       if (a) a.balance = round(a.balance + it.amount);
     } else {
       const a =
-        d.savings.accounts.find((x) => x.id === it.targetId) ?? [...d.savings.accounts].sort((x, y) => y.apr - x.apr)[0];
+        d.savings.accounts.find((x) => x.id === it.targetId) ??
+        [...d.savings.accounts].sort((x, y) => y.apr - x.apr)[0];
       if (a) a.balance = round(a.balance + it.amount);
     }
     // It leaves checking now: a one-time item today, already counted as paid.

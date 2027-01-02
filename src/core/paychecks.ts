@@ -1,3 +1,4 @@
+import { total } from './money';
 import { addDays, addMonths, fmtShort } from './dates';
 import { compareSchedule, paymentKey, scheduledEvents, type Forecast, type ForecastEvent } from './forecast';
 import type { MirvaData } from './types';
@@ -14,6 +15,12 @@ export function upcomingChecks(data: MirvaData, today: string, through = addDays
 }
 
 export type ChecklistRow = ForecastEvent & { included?: boolean; paidOn?: string };
+export function activityDate(e: ChecklistRow) {
+  return e.paidOn ?? e.overdueFrom ?? e.date;
+}
+export function compareActivity(a: ChecklistRow, b: ChecklistRow) {
+  return activityDate(a).localeCompare(activityDate(b)) || compareSchedule(a, b);
+}
 export function checkedSince(data: MirvaData, today: string) {
   return addDays(today, -(data.settings.checkedDays ?? 10));
 }
@@ -47,7 +54,7 @@ export function balanceChecklist(data: MirvaData, f: Forecast, month?: string) {
     if (inRange(e) && !rows.has(e.key)) rows.set(e.key, { ...e, balanceAfter: 0 });
   for (const e of recentlyChecked(data, f, month ? undefined : checkedSince(data, f.today)))
     if ((!month || inRange(e)) && !rows.has(e.key)) rows.set(e.key, e);
-  return [...rows.values()].sort(compareSchedule);
+  return [...rows.values()].sort(compareActivity);
 }
 
 export function recentlyChecked(data: MirvaData, f: Forecast, from?: string) {
@@ -73,7 +80,7 @@ export function recentlyChecked(data: MirvaData, f: Forecast, from?: string) {
       included: true,
     });
   }
-  return [...rows.values()].sort(compareSchedule);
+  return [...rows.values()].sort(compareActivity);
 }
 
 export function uncheck(data: MirvaData, e: ChecklistRow) {
@@ -95,9 +102,31 @@ export function uncheck(data: MirvaData, e: ChecklistRow) {
     if (e.type === 'loan')
       d.loans = data.loans.map((l) => (l.id === e.refId ? { ...l, balance: prior.balance, paymentsLeft: prior.other } : l));
     else
-      d.cards = data.cards.map((c) =>
-        c.id === e.refId ? { ...c, fullBalance: prior.balance, statementBalance: prior.other } : c,
-      );
+      d.cards = data.cards.map((c) => {
+        if (c.id !== e.refId) return c;
+        if (!c.readings?.length) return { ...c, fullBalance: prior.balance, statementBalance: prior.other };
+        const readings = c.readings.slice();
+        let restore = 0;
+        for (const payment of payments) {
+          const index = readings.findIndex(
+            (r) =>
+              r.date > payment.paidOn ||
+              (r.date === payment.paidOn &&
+                data.payments.findIndex((p) => p.id === r.lastPayment) >= data.payments.indexOf(payment)),
+          );
+          if (index < 0) restore = total([restore, payment.amount]);
+          else {
+            const r = readings[index];
+            readings[index] = { ...r, expected: total([r.expected, payment.amount]) };
+          }
+        }
+        return {
+          ...c,
+          readings,
+          fullBalance: total([c.fullBalance, restore]),
+          statementBalance: restore ? Math.min(total([c.fullBalance, restore]), prior.other) : c.statementBalance,
+        };
+      });
   }
   return d;
 }

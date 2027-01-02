@@ -44,6 +44,7 @@ const fs = require('node:fs'),
             if (cmd === 'share_folder') { window.sharedRoot = args.root; return; }
             if (cmd !== 'folder_io') throw Error('Unexpected command');
             if (args.action === 'probe') return true;
+            if (args.action === 'location') return 'C:/OneDrive/Family';
             if (args.action === 'list') return Object.keys(localStorage).filter(k=>k.startsWith('MirvaSync-'));
             if (args.action === 'write') return localStorage.setItem(args.name,args.body);
             if (args.action === 'read') return localStorage.getItem(args.name);
@@ -54,7 +55,7 @@ const fs = require('node:fs'),
           (await navigator.storage.getDirectory()).getDirectoryHandle('family', { create: true });
       }, profile);
       await p.goto(url);
-      await btn(p, 'Start with my balance').waitFor();
+      await btn(p, 'Continue').waitFor();
       return p;
     }
     async function set(p, s) {
@@ -69,9 +70,10 @@ const fs = require('node:fs'),
       await p.goto(url);
     }
     const owner = await setup('owner');
-    await click(owner, 'Start with my balance');
-    await set(owner, '3456');
-    await click(owner, 'Confirm my plan');
+    await owner.getByLabel('Account name',{exact:true}).fill('Checking');
+    await owner.getByLabel('Checking balance',{exact:true}).fill('3456');
+    for(let i=0;i<3;i++) await click(owner,'Continue');
+    await click(owner,'Save and open Today');
     await click(owner, 'Share');
     await click(owner, 'Choose folder');
     await click(owner, 'Start sharing this account');
@@ -120,13 +122,15 @@ const fs = require('node:fs'),
     await btn(viewer, 'Choose folder').waitFor();
     console.log('viewer joined and disconnected');
     const desktop = await setup('native');
-    await click(desktop,'Start with my balance');
-    await set(desktop,'1000');
-    await click(desktop,'Confirm my plan');
+    await desktop.getByLabel('Account name',{exact:true}).fill('Checking');
+    await desktop.getByLabel('Checking balance',{exact:true}).fill('1000');
+    for(let i=0;i<3;i++) await click(desktop,'Continue');
+    await click(desktop,'Save and open Today');
     await click(desktop,'Share');
     await click(desktop,'Choose folder');
     await click(desktop,'Start sharing this account');
     await btn(desktop,'Share folder').waitFor();
+    await desktop.getByText('C:/OneDrive/Family').waitFor();
     await desktop.reload();
     await click(desktop,'Share folder');
     await expect.poll(()=>desktop.evaluate(()=>!!window.sharedRoot &&
