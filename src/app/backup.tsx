@@ -5,9 +5,10 @@ import { backupJson, buildWorkbook } from '../core/exporter';
 import { useStore } from '../state/store';
 import { saveFile, pickTextFile } from '../lib/files';
 import { Btn, Card, H2, Note, Screen, T } from '../ui/kit';
-import { C } from '../ui/theme';
+import { usePalette } from '../ui/theme';
 
 export default function Backup() {
+  const C = usePalette();
   const { data, portfolio, restore: apply, todayISO, recoverable, recover, demo } = useStore();
   const [preview, setPreview] = useState<Portfolio>();
   const [undo, setUndo] = useState(false);

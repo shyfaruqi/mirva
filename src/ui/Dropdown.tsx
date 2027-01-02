@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, View, useWindowDimensions, StyleSheet, Keyboard } from 'react-native';
 import { Icon, type IconName } from './icons';
 import { T } from './kit';
-import { C } from './theme';
+import { usePalette } from './theme';
 
 const categoryIcons = new Map<string, IconName>([
   ['Housing', 'today'],
@@ -20,15 +20,18 @@ export const categoryIcon = (label?: string) => categoryIcons.get(label ?? '') ?
 type Option = { value: string; label: string; icon?: IconName };
 export function Dropdown({
   label,
+  compact,
   value,
   options,
   onChange,
 }: {
   label: string;
+  compact?: boolean;
   value: string;
   options: Option[];
   onChange: (value: string) => void;
 }) {
+  const C = usePalette();
   const anchor = useRef<React.ComponentRef<typeof Pressable>>(null);
   const [rect, setRect] = useState<{ x: number; y: number; w: number; h: number }>();
   const { width, height } = useWindowDimensions();
@@ -50,9 +53,11 @@ export function Dropdown({
   );
   return (
     <View style={{ gap: 6 }}>
-      <T muted size={13}>
-        {label}
-      </T>
+      {!compact && (
+        <T muted size={13}>
+          {label}
+        </T>
+      )}
       <Pressable
         ref={anchor}
         onPress={open}
@@ -61,7 +66,10 @@ export function Dropdown({
         accessibilityValue={{ text: selected.label }}
         accessibilityState={{ expanded: !!rect }}
         aria-expanded={!!rect}
-        style={[s.row, { borderWidth: 1, borderRadius: 12, borderColor: rect ? C.gold : C.line, backgroundColor: C.surface }]}
+        style={[
+          s.row,
+          { borderWidth: 1, borderRadius: 12, borderColor: rect ? C.gold : C.line, backgroundColor: C.surface },
+        ]}
       >
         {content(selected)}
         <Icon name="down" size={18} color={C.muted} />
@@ -115,5 +123,12 @@ export function Dropdown({
   );
 }
 const s = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: 10, paddingHorizontal: 14, paddingVertical: 8 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 48,
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
 });

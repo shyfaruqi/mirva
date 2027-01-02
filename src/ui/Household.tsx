@@ -8,10 +8,11 @@ import { history } from '../core/household';
 import { available, folderLocation, nativeSharing, shareFolder, pickHouse, type Selected } from '../lib/folder';
 import { useStore } from '../state/store';
 import { Btn, Card, H2, T } from './kit';
-import { C, money } from './theme';
+import { usePalette, money } from './theme';
 
 type Preview = { folder: Selected; root?: string; label: string };
 export function Household() {
+  const C = usePalette();
   const { household: h, data, portfolio, saving, demo } = useStore();
   const { link, running, status, checkedAt, conflicts } = h;
   const [preview, setPreview] = useState<Preview>();
@@ -67,7 +68,11 @@ export function Household() {
       setPreview({ folder, label: data.accountName ?? 'Checking' });
     } else {
       const plan = await tree.latest();
-      setPreview({ folder, root: tree.root, label: (plan.accountName ?? 'Checking') + ' · ' + plan.bills.length + ' bills' });
+      setPreview({
+        folder,
+        root: tree.root,
+        label: (plan.accountName ?? 'Checking') + ' · ' + plan.bills.length + ' bills',
+      });
     }
   }
   async function connect(mode: 'create' | 'join') {
@@ -112,10 +117,17 @@ export function Household() {
                   </View>
                 ))}
                 <Btn disabled={disabled} title="Keep device values" onPress={() => void h.sync('device')} />
-                <Btn disabled={disabled} title="Keep folder values" kind="secondary" onPress={() => void h.sync('folder')} />
+                <Btn
+                  disabled={disabled}
+                  title="Keep folder values"
+                  kind="secondary"
+                  onPress={() => void h.sync('folder')}
+                />
               </>
             )}
-            {!conflicts.length && <Btn kind="secondary" title="Check now" disabled={disabled} onPress={() => void h.sync()} />}
+            {!conflicts.length && (
+              <Btn kind="secondary" title="Check now" disabled={disabled} onPress={() => void h.sync()} />
+            )}
             <T muted size={13}>
               Mirva checks for changes after edits and every 15 seconds while open.
             </T>
@@ -124,7 +136,9 @@ export function Household() {
             )}
             {leaving ? (
               <>
-                <T>Stop syncing and keep a local copy? Files in the folder stay shared. Unsent edits stay on this device.</T>
+                <T>
+                  Stop syncing and keep a local copy? Files in the folder stay shared. Unsent edits stay on this device.
+                </T>
                 <Btn
                   title="Stop syncing"
                   kind="danger"
@@ -190,13 +204,17 @@ export function Household() {
             ) : (
               <>
                 <T>
-                  This folder is empty. Save your {money(data.balance.amount)} balance, bills, cards and history here? Anyone
-                  with access can read the budget.
+                  This folder is empty. Save your {money(data.balance.amount)} balance, bills, cards and history here?
+                  Anyone with access can read the budget.
                 </T>
                 <T muted size={13}>
                   Joining family? Wait for the budget to sync, then choose the folder again.
                 </T>
-                <Btn title="Start sharing this account" disabled={disabled} onPress={() => void run(() => connect('create'))} />
+                <Btn
+                  title="Start sharing this account"
+                  disabled={disabled}
+                  onPress={() => void run(() => connect('create'))}
+                />
               </>
             )}
             <Btn

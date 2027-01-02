@@ -8,7 +8,7 @@ import { useStore } from '../state/store';
 import { categoryIcon } from './Dropdown';
 import { Icon } from './icons';
 import { Btn, Card, Field, H2, Pill, Row, T, IconBtn } from './kit';
-import { C, money, parseMoney } from './theme';
+import { usePalette, money, parseMoney } from './theme';
 
 export function ActualField({
   item,
@@ -87,6 +87,7 @@ function difference(value: number) {
 }
 
 export function MonthlyBudget() {
+  const C = usePalette();
   const { data, todayISO, viewOnly } = useStore();
   const [offset, setOffset] = useState(0);
   const [expanded, toggle] = useState('');

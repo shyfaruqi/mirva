@@ -2,7 +2,8 @@ import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { addDays, addMonths, fmtMonthYear, daysBetween, toISO, fmtDay, fmtLong, fmtShort } from '../../core/dates';
 import { useState } from 'react';
-import { BalanceEditor } from '../../ui/BalanceEditor';
+import { Goals } from '../../ui/Goals';
+import { InlineBalance } from '../../ui/InlineBalance';
 import { BillDue } from '../../ui/CheckOff';
 import { balanceChecklist, paymentDates, firstHistoryMonth, checkedSince } from '../../core/paychecks';
 import { linkedCard } from '../../core/cards';
@@ -14,10 +15,11 @@ import { Setup } from '../../ui/Setup';
 import { needsSetup } from '../../core/accounts';
 import { Landscape, Help } from '../../ui/Landscape';
 
-import { Btn, Card, H2, IconBtn, Note, Row, Screen, T, useWide } from '../../ui/kit';
-import { C, money } from '../../ui/theme';
+import { Btn, Segmented, Card, H2, Pill, Note, Row, Screen, T, useWide } from '../../ui/kit';
+import { usePalette, money, light } from '../../ui/theme';
 
 export default function Today() {
+  const C = usePalette();
   const { data, forecast: f, update, todayISO, portfolio, household, viewOnly } = useStore();
   const wide = useWide();
 
@@ -27,13 +29,12 @@ export default function Today() {
   const horizon = data.settings.horizonDays;
   const reserved = Math.max(total([f.start, -f.lowest.amount]), -total(f.keepItems.map((e) => e.amount)));
   const breakdown = [
-    { label: 'Available', value: f.safeToUse, color: '#66D5AA' },
-    { label: 'Keep for upcoming bills', value: reserved, color: '#F5B95B' },
-    { label: 'Safety buffer', value: f.floor, color: '#78B7FA' },
-    ...(f.pending ? [{ label: 'Pending payments', value: f.pending, color: '#CD9BFC' }] : []),
+    { label: 'Available', value: f.safeToUse, color: C.green },
+    { label: 'Keep for upcoming bills', value: reserved, color: C.gold },
+    { label: 'Safety buffer', value: f.floor, color: C === light ? '#265ca1' : '#78B7FA' },
+    ...(f.pending ? [{ label: 'Pending payments', value: f.pending, color: C === light ? '#77379c' : '#CD9BFC' }] : []),
   ];
-  const [editing, setEditing] = useState(false);
-  const editor = editing ? <BalanceEditor key={portfolio.active} close={() => setEditing(false)} /> : null;
+  const [account, setAccount] = useState('checking');
   const incomplete = data.bills.some((b) => b.cardSource && !linkedCard(b, data.cards));
   const count = data.bills.length + data.cards.length + data.loans.length + data.oneTimes.length;
   const pending = data.payments.filter((p) => !p.cleared);
@@ -58,7 +59,10 @@ export default function Today() {
                 kind="secondary"
                 title="Included"
                 onPress={() =>
-                  update((d) => ({ ...d, payments: d.payments.map((x) => (x.id === p.id ? { ...x, cleared: true } : x)) }))
+                  update((d) => ({
+                    ...d,
+                    payments: d.payments.map((x) => (x.id === p.id ? { ...x, cleared: true } : x)),
+                  }))
                 }
               />
             )
@@ -68,50 +72,64 @@ export default function Today() {
     </Card>
   );
   if (!viewOnly && needsSetup(data)) return <Setup key={portfolio.active} />;
+  const savingsOnly = data.settings.paysBills === false;
   const header = (
-    <View style={{ gap: 8 }}>
+    <>
       <Landscape compact title="Today" label={fmtLong(todayISO)} />
-      <View
-        style={{
-          flexDirection: 'row',
-          gap: 8,
-          justifyContent: 'flex-end',
-          ...(wide ? { position: 'absolute' as const, top: 19, right: 18 } : {}),
-        }}
-      >
-        {!viewOnly &&
-          data.settings.paysBills !== false &&
-          (wide ? (
-            <Btn kind="secondary" title="Add bill" icon="plus" onPress={addBill} />
-          ) : (
-            <IconBtn icon="plus" label="Add bill" onPress={addBill} />
-          ))}
-        <Btn kind="secondary" title="Share" icon="share" onPress={share} />
+      {!savingsOnly && (
+        <View style={{ maxWidth: 300 }}>
+          <Segmented
+            value={account}
+            onChange={setAccount}
+            options={[
+              { value: 'checking', label: 'Checking' },
+              { value: 'saving', label: 'Savings' },
+            ]}
+          />
+        </View>
+      )}
+    </>
+  );
+  if (savingsOnly || account === 'saving')
+    return (
+      <Screen maxWidth={1100}>
+        {header}
+        <Goals key={portfolio.active} overview />
+      </Screen>
+    );
+  const summary = (
+    <View
+      style={{
+        flexDirection: wide ? 'row' : 'column',
+        gap: 12,
+        borderBottomWidth: 1,
+        borderBottomColor: C.line,
+        paddingBottom: 12,
+      }}
+    >
+      <View style={{ flex: wide ? 1 : undefined }}>
+        <Help label={stale || !count || incomplete ? 'Available to spend · estimate' : 'Available to spend'}>
+          Mirva reserves your minimum and bills before the next payday. Today’s bills stay reserved until checked off.
+          Future pay is projected only.
+        </Help>
+        <T
+          size={wide ? 52 : 48}
+          weight="bold"
+          style={{ letterSpacing: -1.5, lineHeight: wide ? 58 : 54 }}
+          color={f.shortfall ? C.red : C.text}
+        >
+          {money(f.safeToUse)}
+        </T>
+      </View>
+      <View style={{ flex: wide ? 1 : undefined }}>
+        <InlineBalance key={portfolio.active} />
       </View>
     </View>
   );
-  const asOf = new Date(data.balance.asOf);
-  const updated = `${asOf.toDateString() === new Date().toDateString() ? 'today' : fmtShort(todayFromDate(asOf))} at ${asOf.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
   const safeCard = (
-    <Card pad={wide ? 16 : 0} style={wide ? undefined : { backgroundColor: 'transparent', borderWidth: 0 }}>
-      <Pressable accessibilityRole="button" onPress={() => router.push('/accounts')}>
-        <T color={C.gold} weight="semibold">
-          {(data.accountName ?? 'Checking') + '  ⌄'}
-        </T>
-      </Pressable>
-      <Help label={stale || !count || incomplete ? 'Estimated available' : 'Safe to spend'}>
-        Mirva reserves your minimum and bills before the next payday. Today’s bills stay reserved until checked off. Future pay
-        is projected only.
-      </Help>
-      <T
-        size={wide ? 52 : 48}
-        weight="bold"
-        style={{ letterSpacing: -1.5, lineHeight: wide ? 58 : 54 }}
-        color={f.shortfall ? C.red : C.text}
-      >
-        {money(f.safeToUse)}
-      </T>
-      <T size={16}>
+    <Card pad={12}>
+      <H2>Checking breakdown</H2>
+      <T size={14}>
         {f.safeUntil ? 'Next payday · ' : 'Over the next ' + horizon + ' days'}
         {f.safeUntil ? (
           <T size={16} weight="semibold" color={C.gold}>
@@ -130,10 +148,7 @@ export default function Today() {
             </T>
           </View>
         ))}
-      <T muted size={13} style={{ marginTop: 4 }}>
-        {`Balance ${money(f.bankBalance)}, updated ${updated}`}
-        {f.pending > 0 ? ` · ${money(f.pending)} paid, not cleared yet` : ''}
-      </T>
+
       <View
         style={{
           flexDirection: 'row',
@@ -168,7 +183,6 @@ export default function Today() {
           onPress={share}
         />
       )}
-      {!viewOnly && (editor ?? <Btn title="Update balance" onPress={() => setEditing(true)} style={{ marginTop: 12 }} />)}
     </Card>
   );
 
@@ -192,6 +206,8 @@ export default function Today() {
             <Pressable accessibilityRole="button" onPress={() => setMonth(undefined)}>
               <T color={C.gold}>Back to today</T>
             </Pressable>
+          ) : !viewOnly ? (
+            <Pill title="+ Add bill" onPress={addBill} />
           ) : undefined
         }
       >
@@ -238,8 +254,8 @@ export default function Today() {
         </Pressable>
       </View>
       <Help label="Included in balance">
-        Check bills and income only when they’re already in your bank balance. Checking won’t change the balance. Select an
-        amount to edit it for that date.
+        Check bills and income only when they’re already in your bank balance. Checking won’t change the balance. Select
+        an amount to edit it for that date.
       </Help>
       {!checklist.length && <T muted>No income or bills due.</T>}
       {checklist.map((e) => (
@@ -254,33 +270,15 @@ export default function Today() {
   );
 
   const ahead = <CashForecast />;
-  if (data.settings.paysBills === false && !count)
-    return (
-      <Screen>
-        {header}
-        <Card>
-          <Row label={data.accountName ?? 'Savings'} amount={money(f.bankBalance)} onPress={() => router.push('/accounts')} />
-          {!!data.settings.goalTarget && (
-            <Row
-              label={data.settings.goalName || 'Savings goal'}
-              amount={money(data.settings.goalTarget)}
-              sub={money(Math.max(0, data.settings.goalTarget - f.bankBalance)) + ' to go'}
-            />
-          )}
-          {!viewOnly && <Btn title="Update balance" onPress={() => setEditing(true)} />}
-          {editor}
-        </Card>
-        {keepCard}
-      </Screen>
-    );
   if (wide) {
     return (
       <Screen maxWidth={1100}>
         {header}
+        {summary}
         {shortfall}
         {warning}
         <View style={{ flexDirection: 'row', gap: 20, alignItems: 'flex-start' }}>
-          <View style={{ width: '40%', minWidth: 315, gap: 16 }}>
+          <View style={{ width: '47%', minWidth: 315, gap: 16 }}>
             {safeCard}
             {attention}
             {ahead}
@@ -294,12 +292,13 @@ export default function Today() {
   return (
     <Screen>
       {header}
+      {summary}
       {shortfall}
       {warning}
       {safeCard}
       {attention}
-      {keepCard}
       {ahead}
+      {keepCard}
     </Screen>
   );
 }
@@ -316,8 +315,4 @@ function Line({ label, value, color }: { label: string; value: string; color?: s
       </T>
     </View>
   );
-}
-
-function todayFromDate(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }

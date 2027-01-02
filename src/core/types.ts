@@ -145,6 +145,8 @@ export type GroupBy = 'half' | 'paycheck' | 'month';
 
 export type Strategy = 'interest' | 'smallest' | 'emergency' | 'balanced' | 'custom';
 export interface Settings {
+  appearance?: 'Light' | 'Dark' | 'System';
+  funding?: { split: boolean; order: string[]; percentages: number[] };
   accountType?: 'Checking' | 'Savings';
   paysBills?: boolean;
   warning?: number;

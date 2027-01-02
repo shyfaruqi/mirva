@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { View } from 'react-native';
 import { useStore } from '../state/store';
 import type { CreditCard } from '../core/types';
@@ -7,20 +7,41 @@ import { addDays, addMonths, fmtMonthYear, fmtShort } from '../core/dates';
 import { total, validMoney } from '../core/money';
 import { BalanceChart } from './BalanceChart';
 import { Btn, Field, Row, T, Segmented } from './kit';
-import { C, money, parseMoney } from './theme';
-export function CardForecast({ card }: { card: CreditCard }) {
+import { usePalette, money, parseMoney } from './theme';
+export function CardForecast({ card }: { card?: CreditCard }) {
+  const C = usePalette();
   const { data, update, todayISO, viewOnly } = useStore();
-  const [range, setRange] = useState('end');
+  const [range, setRange] = useState('30');
   const [entry, setEntry] = useState<string>();
   const [day, setDay] = useState('');
-  const end = range === 'end' ? addDays(addMonths(todayISO.slice(0, 7) + '-01', 1), -1) : addDays(todayISO, Number(range) - 1);
-  const series = useMemo(() => cardSeries(data, card, todayISO, end), [data, card, todayISO, end]);
+  const end =
+    range === 'end' ? addDays(addMonths(todayISO.slice(0, 7) + '-01', 1), -1) : addDays(todayISO, Number(range) - 1);
+  const series = (() => {
+    if (card) return cardSeries(data, card, todayISO, end);
+    const all = data.cards.map((c) => cardSeries(data, c, todayISO, end));
+    if (!all.length) return null;
+    const daily = all[0].daily.map((p, i) => {
+      const balance = total(all.map((a) => a.daily[i].balance));
+      return { ...p, low: balance, balance };
+    });
+    return {
+      ...all[0],
+      daily,
+      start: total(all.map((a) => a.start)),
+      events: all.flatMap((a) => a.events).sort((a, b) => a.date.localeCompare(b.date)),
+      projection: {
+        charges: all.flatMap((a) => a.projection.charges),
+        interest: total(all.map((a) => a.projection.interest)),
+      },
+    };
+  })();
+  if (!series) return null;
   const point = series.daily.find((p) => p.date === day) ?? series.daily[series.daily.length - 1];
-  const increase = total([point.balance, -card.fullBalance]);
-  const expected = expectedDebt(data, card, todayISO);
-  const history = debtHistory(card);
+  const increase = total([point.balance, -series.start]);
+  const expected = card ? expectedDebt(data, card, todayISO) : 0;
+  const history = card ? debtHistory(card) : [];
   const save = () => {
-    if (entry === undefined || !validMoney(entry)) return;
+    if (!card || entry === undefined || !validMoney(entry)) return;
     const amount = parseMoney(entry);
     update((d, t) => ({ ...d, cards: d.cards.map((c) => (c.id === card.id ? recordDebt(d, c, amount, t) : c)) }));
     setEntry(undefined);
@@ -47,14 +68,15 @@ export function CardForecast({ card }: { card: CreditCard }) {
         amount={money(point.balance)}
         amountColor={increase > 0 ? C.debit : C.green}
       />
-      {series.daily.length > 1 && <BalanceChart key={range} f={series} debt onSelect={setDay} selected={point.date} />}
+      {series.daily.length >= 1 && <BalanceChart key={range} f={series} debt onSelect={setDay} selected={point.date} />}
       <T muted size={12}>
-        {money(total(series.projection.charges.map((c) => c.amount)))} in bills · {money(series.projection.interest)} estimated
-        interest through {fmtShort(end)}
+        {money(total(series.projection.charges.map((c) => c.amount)))} in bills · {money(series.projection.interest)}{' '}
+        estimated interest through {fmtShort(end)}
       </T>
-      {!viewOnly &&
+      {card &&
+        !viewOnly &&
         (entry === undefined ? (
-          <Btn kind="secondary" title="Update card balance" onPress={() => setEntry('')} />
+          <Btn kind="secondary" title="Update card balance" onPress={() => setEntry(String(card.fullBalance))} />
         ) : (
           <>
             <Field
@@ -92,8 +114,8 @@ export function CardForecast({ card }: { card: CreditCard }) {
             />
           ))}
           <T muted size={12}>
-            Differences from scheduled bills and recorded payments are grouped by update month. They can include other spending,
-            interest, fees or refunds.
+            Differences from scheduled bills and recorded payments are grouped by update month. They can include other
+            spending, interest, fees or refunds.
           </T>
         </>
       )}

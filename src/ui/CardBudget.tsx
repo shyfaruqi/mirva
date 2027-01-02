@@ -9,44 +9,32 @@ import { ActualField } from './MonthlyBudget';
 import { chargesFor, cardBudget, linkedCard } from '../core/cards';
 import { fmtShort } from '../core/dates';
 import { nextDueDate } from '../core/forecast';
-import { total } from '../core/money';
+
 import { useStore } from '../state/store';
 import { Btn, Card, H2, Pill, Row, T, useWide } from './kit';
-import { CheckOff, PaymentEntry } from './CheckOff';
-import { money, C } from './theme';
+import { usePalette, money } from './theme';
 
-export function CreditCards() {
+export function CreditBills() {
   const { data, viewOnly } = useStore();
-  const wide = useWide();
   const [choice, setChoice] = useState('all');
-  const [expanded, setExpanded] = useState<string>();
   const selected = data.cards.find((c) => 'card:' + c.id === choice);
   const filter = selected || choice === 'unassigned' ? choice : 'all';
-  function expand(id?: string) {
-    setExpanded(id);
-    setChoice(id ? 'card:' + id : 'all');
-  }
   return (
-    <View style={{ flexDirection: wide ? 'row' : 'column', gap: 14 }}>
-      <View style={{ flex: wide ? 1 : undefined, minWidth: 0 }}>
-        <CardBudget expanded={expanded} setExpanded={expand} />
-      </View>
-      <View style={{ flex: wide ? 1 : undefined, gap: 10, minWidth: 0 }}>
-        <Dropdown
-          label="Filter transactions"
-          value={filter}
-          onChange={(v) => {
-            setChoice(v);
-            if (v !== 'card:' + expanded) setExpanded(undefined);
-          }}
-          options={[
-            { value: 'all', label: 'All cards' },
-            ...data.cards.map((c) => ({ value: 'card:' + c.id, label: c.name })),
-            { value: 'unassigned', label: 'Unassigned' },
-          ]}
-        />
-        {!viewOnly && (
+    <View style={{ gap: 12 }}>
+      <Dropdown
+        label="Filter by card"
+        value={filter}
+        onChange={setChoice}
+        options={[
+          { value: 'all', label: 'All cards' },
+          ...data.cards.map((c) => ({ value: 'card:' + c.id, label: c.name })),
+          { value: 'unassigned', label: 'Unassigned' },
+        ]}
+      />
+      {!viewOnly && (
+        <View style={{ flexDirection: 'row', gap: 10 }}>
           <Btn
+            style={{ flex: 1 }}
             title="Add bill"
             icon="plus"
             onPress={() =>
@@ -56,152 +44,98 @@ export function CreditCards() {
               })
             }
           />
-        )}
-        <CardBills key={filter} filter={filter} />
-      </View>
+          <Btn
+            kind="secondary"
+            title="Import"
+            onPress={() => router.push({ pathname: '/edit', params: { kind: 'bill', paste: '1' } })}
+          />
+        </View>
+      )}
+      <CardBills key={filter} filter={filter} />
     </View>
   );
 }
-function CardBudget({ expanded, setExpanded }: { expanded?: string; setExpanded: (id?: string) => void }) {
-  const { data, forecast: f, todayISO } = useStore();
-  const budget = cardBudget(data, f);
-  const { cards, unlinked, owed, projected, end, beforePay, extra } = budget;
+export function CreditCards() {
+  const C = usePalette();
+  const { data, viewOnly, forecast, todayISO } = useStore();
+  const wide = useWide();
+  const [choice, setChoice] = useState('');
+  const selected = data.cards.find((c) => c.id === choice);
+  const budget = cardBudget(data, forecast);
   const open = (id?: string) => router.push({ pathname: '/edit', params: { kind: 'card', id } });
   return (
-    <Card>
-      <H2 right={<Pill title="Add card" onPress={() => open()} />}>Credit cards</H2>
-      {unlinked.length > 0 && (
-        <T color={C.gold}>
-          {unlinked.length} {unlinked.length === 1 ? 'bill needs' : 'bills need'} a card.
-        </T>
-      )}
-      {!cards.length && <T muted>No cards yet.</T>}
-      {!!cards.length && (
-        <>
-          <View style={{ flexDirection: 'row', gap: 10, marginVertical: 8 }}>
-            <View style={{ flex: 1 }}>
-              <T muted size={13}>
-                Owed now
-              </T>
-              <T size={18} weight="bold">
-                {money(owed)}
-              </T>
-            </View>
-            <View style={{ flex: 1 }}>
-              <T muted size={13}>
-                Est. {fmtShort(end)}
-              </T>
-              <T size={18} weight="bold" color={projected > owed ? C.red : C.green}>
-                {money(projected)}
-              </T>
-            </View>
-          </View>
-          <T size={14} weight="semibold">
-            Available for cards · {money(budget.available)}
-          </T>
-          <T size={13} muted>
-            {money(beforePay)} planned {f.nextPayday ? 'before ' + fmtShort(f.nextPayday.date) : 'through ' + fmtShort(end)}.
-          </T>
-          {extra > 0 && (
-            <T size={14} color={C.gold}>
-              Extra available · {money(extra)} for {cards.find((r) => r.extra)?.card.name} first
+    <View style={{ gap: 16 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <Dropdown
+            label="Credit card"
+            compact
+            value={selected?.id ?? ''}
+            onChange={setChoice}
+            options={[{ value: '', label: 'All cards' }, ...data.cards.map((c) => ({ value: c.id, label: c.name }))]}
+          />
+        </View>
+        {!viewOnly && <Pill title="+ Add card" onPress={() => open()} />}
+      </View>
+      {data.cards.length ? (
+        <View style={{ flexDirection: wide ? 'row' : 'column', gap: 18 }}>
+          <View style={{ flex: wide ? 1 : undefined, minWidth: 0, gap: 8 }}>
+            <T muted>Owed now</T>
+            <T size={32} weight="semibold">
+              {money(selected?.fullBalance ?? budget.owed)}
             </T>
-          )}
-          <>
-            {cards.map(({ card: c, apr, next, extra: more }) => {
-              const due = next?.due ?? nextDueDate(c.dueDay, todayISO);
-              const recent = data.payments.filter(
-                (x) => x.targetType === 'card' && x.targetId === c.id && (x.dueDate === due || !x.cleared),
-              );
-              const pending = total(recent.filter((x) => !x.cleared).map((x) => x.amount));
-              const cleared = total(recent.filter((x) => x.cleared).map((x) => x.amount));
-              const planned = next ? -next.amount : 0;
-              const suggested = Math.min(c.fullBalance, total([planned, more]));
-              const event = next ?? {
-                key: 'card:' + c.id + ':' + due,
-                type: 'card' as const,
-                refId: c.id,
-                due,
-                date: due,
-                label: c.name,
-                amount: 0,
-                estimate: false,
-                sub: 'Card',
-                balanceAfter: 0,
-                overdue: false,
-                autopay: false,
-              };
-              return (
-                <View key={c.id} style={{ gap: 6, borderTopWidth: 1, borderColor: C.line, marginTop: 6, paddingTop: 2 }}>
-                  <Row
-                    compact
-                    label={c.name}
-                    sub={
-                      c.active
-                        ? (next?.overdue ? 'Overdue · ' : '') + money(planned) + ' on ' + fmtShort(due) + ' · ' + apr + '% APR'
-                        : 'Paused'
-                    }
-                    amount={money(c.fullBalance)}
-                    accessibilityLabel={c.name + ' payment details'}
-                    right={<Icon name={expanded === c.id ? 'down' : 'chevron'} color={C.muted} size={18} />}
-                    onPress={() => setExpanded(expanded === c.id ? undefined : c.id)}
-                    last
-                  />
-                  {expanded === c.id && (
-                    <>
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={() => open(c.id)}
-                        style={{ alignSelf: 'flex-start', paddingVertical: 6 }}
-                      >
-                        <T color={C.gold} weight="semibold">
-                          Edit card
-                        </T>
-                      </Pressable>
-                      <CardForecast card={c} />
-                      {c.active && (
-                        <>
-                          <T>
-                            Minimum {money(c.minimum)} · Planned {money(planned)}
-                          </T>
-                          {more > 0 && (
-                            <T color={C.gold}>
-                              Suggested {money(suggested)} including {money(more)} extra
-                            </T>
-                          )}
-                          {!!(pending || cleared) && (
-                            <T color={pending ? C.gold : C.muted} size={13}>
-                              {[cleared ? money(cleared) + ' paid' : '', pending ? money(pending) + ' pending' : '']
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </T>
-                          )}
-                          {next && planned <= c.fullBalance && (
-                            <Row
-                              compact
-                              label={money(planned) + ' in balance'}
-
-                              left={<CheckOff event={next} />}
-                              last
-                            />
-                          )}
-                          {c.fullBalance > 0 && (
-                            <PaymentEntry key={event.key} event={event} limit={c.fullBalance} initial={suggested} />
-                          )}
-                        </>
-                      )}
-                    </>
-                  )}
-                </View>
-              );
-            })}
-          </>
-        </>
+            <CardForecast key={selected?.id ?? 'all'} card={selected} />
+          </View>
+          <View style={{ flex: wide ? 1 : undefined, minWidth: 0, gap: 8 }}>
+            <Card>
+              <H2>{selected ? 'Payment details' : 'Your cards'}</H2>
+              {budget.cards
+                .filter((r) => !selected || selected.id === r.card.id)
+                .map(({ card: c, apr, next, extra }) => (
+                  <View key={c.id}>
+                    <Row
+                      compact
+                      label={c.name}
+                      sub={
+                        apr +
+                        '% APR · ' +
+                        (c.active
+                          ? money(c.minimum) + ' minimum · ' + fmtShort(next?.date ?? nextDueDate(c.dueDay, todayISO))
+                          : 'Paused')
+                      }
+                      amount={money(c.fullBalance)}
+                      onPress={() => setChoice(c.id)}
+                    />
+                    {selected && (
+                      <>
+                        <T size={13}>{next ? 'Planned payment · ' + money(-next.amount) : 'No upcoming payment'}</T>
+                        {!viewOnly && <Pill title="Edit card" onPress={() => open(c.id)} />}
+                      </>
+                    )}
+                    {extra > 0 && (
+                      <T color={C.gold} size={13}>
+                        Suggested extra · {money(extra)}
+                      </T>
+                    )}
+                  </View>
+                ))}
+            </Card>
+            {!!budget.unlinked.length && (
+              <T color={C.gold} size={13}>
+                {budget.unlinked.length} unassigned bills excluded from card forecasts.
+              </T>
+            )}
+            <CardBills key={choice} filter={selected ? 'card:' + selected.id : 'all'} />
+          </View>
+        </View>
+      ) : (
+        <T muted>Add a card to see its forecast.</T>
       )}
-    </Card>
+    </View>
   );
 }
 function CardBills({ filter }: { filter: string }) {
+  const C = usePalette();
   const { data, todayISO, update, forecast, viewOnly } = useStore();
   const [editing, setEditing] = useState<string>();
   const end = forecast.daily[forecast.daily.length - 1].date;
@@ -227,7 +161,8 @@ function CardBills({ filter }: { filter: string }) {
           {bills
             .sort(
               (a, b) =>
-                (a.cadence.kind === 'monthly' ? a.cadence.day : 32) - (b.cadence.kind === 'monthly' ? b.cadence.day : 32),
+                (a.cadence.kind === 'monthly' ? a.cadence.day : 32) -
+                (b.cadence.kind === 'monthly' ? b.cadence.day : 32),
             )
             .map((b) => {
               const linked = linkedCard(b, data.cards);

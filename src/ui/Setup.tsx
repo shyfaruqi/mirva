@@ -5,12 +5,13 @@ import { useStore } from '../state/store';
 import { newId, setBalance } from '../core/actions';
 import { fmtShort } from '../core/dates';
 import { validMoney } from '../core/money';
-import type { Cadence } from '../core/types';
+import { PasteBills } from './PasteBills';
+import type { Cadence, CreditCard, MirvaData } from '../core/types';
 import { Btn, Card, Field, H2, Screen, T, Toggle, useWide } from './kit';
 import { Landscape, Help } from './Landscape';
 import { DateField } from './DateField';
 import { Dropdown, categoryIcon } from './Dropdown';
-import { C, money, parseMoney, cashColor } from './theme';
+import { usePalette, money, parseMoney, cashColor } from './theme';
 
 const frequency = {
   monthly: 'Monthly',
@@ -20,7 +21,16 @@ const frequency = {
   quarterly: 'Quarterly',
   yearly: 'Yearly',
 };
-type Entry = { id: string; name: string; amount: string; date: string; category: string; kind: keyof typeof frequency };
+type Entry = {
+  cardId?: string;
+  estimate?: boolean;
+  id: string;
+  name: string;
+  amount: string;
+  date: string;
+  category: string;
+  kind: keyof typeof frequency;
+};
 function schedule({ kind, date }: Entry): Cadence {
   if (kind === 'monthly') return { kind, day: Number(date.slice(-2)) };
   if (kind === 'once') return { kind, date };
@@ -44,6 +54,7 @@ function put(rows: Entry[], e: Entry) {
   return e.id ? rows.map((r) => (r.id === e.id ? e : r)) : [...rows, { ...e, id: newId('entry') }];
 }
 export function Setup() {
+  const C = usePalette();
   const { data, todayISO, update, toggleDemo, portfolio } = useStore();
   const wide = useWide();
   const [step, setStep] = useState(0);
@@ -58,9 +69,60 @@ export function Setup() {
   const [income, setIncome] = useState<Entry[]>([]);
   const [bills, setBills] = useState<Entry[]>([]);
   const [draft, setDraft] = useState(blank(todayISO));
-  const steps = ['Account', 'Income', ...(pays ? ['Bills'] : []), pays ? 'Minimum balance' : 'Savings goal'];
+  const [owner, setOwner] = useState(data.owner || 'Household');
+  const [saving, setSaving] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [paste, setPaste] = useState('');
+  const [imported, setImported] = useState<MirvaData>(data);
+  const [cards, setCards] = useState<CreditCard[]>([]);
+  const emptyCard = { name: '', balance: '', minimum: '', due: '', apr: '' };
+  const [card, setCard] = useState(emptyCard);
+  const addingCard = Object.values(card).some(Boolean);
+  const cardOK =
+    !!card.name.trim() &&
+    validMoney(card.balance) &&
+    validMoney(card.minimum) &&
+    (!card.apr || validMoney(card.apr)) &&
+    Number.isInteger(+card.due) &&
+    +card.due >= 1 &&
+    +card.due <= 31;
+  function addCard() {
+    if (!cardOK) return;
+    setCards([
+      ...cards,
+      {
+        id: newId('card'),
+        name: card.name.trim(),
+        minimum: parseMoney(card.minimum),
+        fullBalance: parseMoney(card.balance),
+        statementBalance: 0,
+        dueDay: +card.due,
+        apr: +card.apr,
+        active: true,
+        plan: 'minimum',
+      },
+    ]);
+    setCard(emptyCard);
+  }
+  const steps = [
+    'Budget',
+    'Account',
+    ...(pays ? ['Credit cards', 'Income', 'Bills', 'Minimum balance'] : ['Income', 'Savings goal']),
+  ];
+  const addingCards = steps[step] === 'Credit cards';
+  const allCards = [...cards, ...imported.cards];
+  const billRows = bills.map((e) => ({
+    ...item(e),
+    category: e.category,
+    autopay: false,
+    estimate: !!e.estimate,
+    cardId: e.cardId || undefined,
+    cardSource: allCards.find((c) => c.id === e.cardId)?.name,
+  }));
+  const incomeRows = income.map((e) => ({ ...item(e), changes: [] }));
+
   const last = step === steps.length - 1;
-  const bill = step === 2 && !last;
+  const bill = steps[step] === 'Bills';
   const rows = bill ? bills : income;
   const saveRows = bill ? setBills : setIncome;
   const dirty = !!(draft.id || draft.name.trim() || draft.amount);
@@ -70,16 +132,21 @@ export function Setup() {
   }
   const canContinue =
     step === 0
-      ? !!name.trim() && validMoney(balance, true)
-      : last
-        ? pays
-          ? validMoney(minimum) && validMoney(warning) && parseMoney(warning) >= parseMoney(minimum)
-          : !target || validMoney(target)
-        : !dirty || valid(draft);
+      ? !!owner.trim()
+      : addingCards
+        ? !addingCard || cardOK
+        : step === 1
+          ? !!name.trim() && validMoney(balance, pays) && (!pays || !saving || validMoney(saving))
+          : last
+            ? pays
+              ? validMoney(minimum) && validMoney(warning) && parseMoney(warning) >= parseMoney(minimum)
+              : !target || validMoney(target)
+            : !dirty || valid(draft);
   function next() {
     if (!canContinue) return;
     if (!last) {
-      if (step > 0 && dirty) add();
+      if (addingCards && addingCard) addCard();
+      else if (step > 1 && dirty) add();
       setStep(step + 1);
       return;
     }
@@ -87,10 +154,30 @@ export function Setup() {
       setBalance(
         {
           ...d,
+          owner: owner.trim(),
           accountName: name.trim(),
+          savings:
+            !pays && parseMoney(target) > 0
+              ? {
+                  ...d.savings,
+                  goals: [
+                    {
+                      id: newId('goal'),
+                      target: parseMoney(target),
+                      name: goal.trim() || 'Savings goal',
+                      saved: 0,
+                      monthly: 0,
+                    },
+                  ],
+                }
+              : pays && saving
+                ? { ...d.savings, accounts: [{ id: newId('s'), name: 'Savings', balance: parseMoney(saving), apr: 0 }] }
+                : d.savings,
           reviewed: true,
-          incomes: income.map((e) => ({ ...item(e), changes: [] })),
-          bills: pays ? bills.map((e) => ({ ...item(e), category: e.category, autopay: false, estimate: false })) : [],
+          incomes: [...imported.incomes, ...incomeRows],
+          cards: pays ? allCards : [],
+          loans: pays ? imported.loans : [],
+          bills: pays ? [...imported.bills, ...billRows] : [],
           settings: {
             ...d.settings,
             accountType: type,
@@ -120,6 +207,30 @@ export function Setup() {
       />
     );
   }
+  if (importing)
+    return (
+      <PasteBills
+        text={paste}
+        onChange={setPaste}
+        selector={<Btn title="Back to setup" kind="secondary" onPress={() => setImporting(false)} />}
+        draft={{
+          ...imported,
+          cards: allCards,
+          bills: [...imported.bills, ...billRows],
+          incomes: [...imported.incomes, ...incomeRows],
+        }}
+        onImport={(d) => {
+          setImported({
+            ...d,
+            cards: d.cards.filter((c) => !cards.some((a) => a.id === c.id)),
+            bills: d.bills.filter((b) => !bills.some((a) => a.id === b.id)),
+            incomes: d.incomes.filter((b) => !income.some((a) => a.id === b.id)),
+          });
+          setImporting(false);
+          setPaste('');
+        }}
+      />
+    );
   return (
     <Screen key={step} maxWidth={1024}>
       <Landscape title="Get started" label={'Step ' + (step + 1) + ' of ' + steps.length} />
@@ -137,6 +248,45 @@ export function Setup() {
           <Card style={{ gap: 14 }}>
             {step === 0 ? (
               <>
+                <H2>Your budget</H2>
+                <Field label="Budget name" value={owner} onChangeText={setOwner} />
+              </>
+            ) : addingCards ? (
+              <>
+                <H2>Credit cards</H2>
+                <Field label="Card name" value={card.name} onChangeText={(name) => setCard({ ...card, name })} />
+                {amount('Current balance', card.balance, (balance) => setCard({ ...card, balance }))}
+                {amount('Minimum payment', card.minimum, (minimum) => setCard({ ...card, minimum }))}
+                <Field
+                  label="Due day (1–31)"
+                  keyboard="number-pad"
+                  value={card.due}
+                  onChangeText={(due) => setCard({ ...card, due })}
+                />
+                <Field
+                  label="APR % (optional)"
+                  keyboard="decimal-pad"
+                  value={card.apr}
+                  onChangeText={(apr) => setCard({ ...card, apr })}
+                />
+                <Btn title="Add card" disabled={!cardOK} onPress={addCard} />
+                {addingCard && <Btn title="Cancel" kind="secondary" onPress={() => setCard(emptyCard)} />}
+                {cards.map((c) => (
+                  <View key={c.id}>
+                    <T>
+                      {c.name} · {money(c.fullBalance)}
+                    </T>
+                    <Btn
+                      title="Remove"
+                      disabled={bills.some((b) => b.cardId === c.id) || imported.bills.some((b) => b.cardId === c.id)}
+                      kind="secondary"
+                      onPress={() => setCards(cards.filter((x) => x.id !== c.id))}
+                    />
+                  </View>
+                ))}
+              </>
+            ) : step === 1 ? (
+              <>
                 <H2>Your account</H2>
                 <Field label="Account name" value={name} onChangeText={setName} placeholder="Household" />
                 <Dropdown
@@ -148,7 +298,8 @@ export function Setup() {
                     setPays(v === 'Checking');
                   }}
                 />
-                {amount(type + ' balance', balance, setCash, true)}
+                {amount(type + ' balance', balance, setCash, pays)}
+                {pays && amount('Savings balance (optional)', saving, setSaving)}
                 <Toggle label="I pay bills from this account" value={pays} onChange={setPays} />
               </>
             ) : last ? (
@@ -156,7 +307,9 @@ export function Setup() {
                 <>
                   <H2>Set your minimum balance</H2>
                   {amount('Minimum balance', minimum, setMin)}
-                  <Help label="How does this work?">Mirva sets this amount aside before showing what you can spend.</Help>
+                  <Help label="How does this work?">
+                    Mirva sets this amount aside before showing what you can spend.
+                  </Help>
                   {amount('Low balance warning', warning, setWarn)}
                   <T muted size={13}>
                     Choose a warning amount at or above your minimum.
@@ -223,6 +376,34 @@ export function Setup() {
                     </View>
                   )}
                 </View>
+                {bill && (
+                  <>
+                    <Dropdown
+                      label="Paid from"
+                      options={[{ value: '', label: name }, ...allCards.map((c) => ({ value: c.id, label: c.name }))]}
+                      value={draft.cardId || ''}
+                      onChange={(cardId) => setDraft({ ...draft, cardId })}
+                    />
+                    <Dropdown
+                      label="Amount type"
+                      value={draft.estimate ? 'Estimate' : 'Actual'}
+                      options={['Actual', 'Estimate'].map((value) => ({ value, label: value }))}
+                      onChange={(v) => setDraft({ ...draft, estimate: v === 'Estimate' })}
+                    />
+                    <Btn
+                      kind="secondary"
+                      title="Paste or import a list"
+                      disabled={dirty}
+                      onPress={() => setImporting(true)}
+                    />
+                    {imported !== data && (
+                      <T muted>
+                        {imported.bills.length + imported.loans.length} bills · {imported.cards.length} cards ·{' '}
+                        {imported.incomes.length} incomes imported
+                      </T>
+                    )}
+                  </>
+                )}
                 <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
                   {dirty && <Btn title="Cancel" kind="secondary" onPress={() => setDraft(blank(todayISO))} />}
                   <Btn
@@ -258,7 +439,7 @@ export function Setup() {
                         {bill ? ' · ' + r.category : ''}
                       </T>
                     </View>
-                    <T size={14} color={cashColor(bill ? -1 : 1)}>
+                    <T size={14} color={cashColor(bill ? -1 : 1, C)}>
                       {money(parseMoney(r.amount) * (bill ? -1 : 1), { sign: true })}
                     </T>
                     <Pressable
@@ -306,7 +487,7 @@ export function Setup() {
                 <Btn kind="secondary" title="Switch account" onPress={() => router.push('/accounts')} />
               )}
               <Btn kind="secondary" title="Try it with sample data" onPress={toggleDemo} />
-              <Btn kind="secondary" title="Share" onPress={() => router.push('/share')} />
+              <Btn kind="secondary" title="Join a shared folder" onPress={() => router.push('/share')} />
               <Btn
                 kind="secondary"
                 title="Import a plan"

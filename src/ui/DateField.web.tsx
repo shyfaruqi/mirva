@@ -1,9 +1,10 @@
 import { useRef, useState, type CSSProperties } from 'react';
 import type { DateProps } from './DateField';
 import { addMonths, daysInMonth, fromISO, fmtMonthYear, today, addDays, fmtLong } from '../core/dates';
-import { C } from './theme';
+import { usePalette } from './theme';
 
 export function DateField({ label, value, onChange, min, max }: DateProps) {
+  const C = usePalette();
   const dialog = useRef<HTMLDialogElement>(null);
   const [month, setMonth] = useState(value.slice(0, 7) + '-01');
   const first = fromISO(month);
@@ -48,7 +49,15 @@ export function DateField({ label, value, onChange, min, max }: DateProps) {
         }}
       >
         {fromISO(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke={C.gold} strokeWidth="1.6" aria-hidden="true">
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke={C.gold}
+          strokeWidth="1.6"
+          aria-hidden="true"
+        >
           <rect x="2" y="4" width="16" height="14" rx="3" />
           <path d="M6 2v5m8-5v5M2 9h16" />
         </svg>

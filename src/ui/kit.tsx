@@ -18,7 +18,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from './icons';
-import { C, F, WIDE } from './theme';
+import { usePalette, C as dark, light, F, WIDE } from './theme';
 
 export function useWide() {
   return useWindowDimensions().width >= WIDE;
@@ -40,10 +40,15 @@ export function Screen({
   maxWidth?: number;
   footer?: ReactNode;
 }) {
+  const C = usePalette();
+  const s = useStyles();
   const insets = useSafeAreaInsets();
   const wide = useWide();
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={{ flex: 1, backgroundColor: C.bg }}
+    >
       <ScrollView
         contentContainerStyle={{
           paddingTop: insets.top + (wide ? 28 : 12),
@@ -76,6 +81,8 @@ export function Screen({
 }
 
 export function BackLink({ label }: { label: string }) {
+  const C = usePalette();
+  const s = useStyles();
   return (
     <Pressable
       onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
@@ -89,14 +96,24 @@ export function BackLink({ label }: { label: string }) {
   );
 }
 
-export function Card({ children, style, pad = 16 }: { children: ReactNode; style?: StyleProp<ViewStyle>; pad?: number }) {
+export function Card({
+  children,
+  style,
+  pad = 16,
+}: {
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+  pad?: number;
+}) {
+  const s = useStyles();
   return <View style={[s.card, { padding: pad }, style]}>{children}</View>;
 }
 
 export function H2({ children, right }: { children: string; right?: ReactNode }) {
+  const s = useStyles();
   return (
     <View style={s.h2Row}>
-      <Text style={s.h2}>{children.toUpperCase()}</Text>
+      <Text style={s.h2}>{children}</Text>
       {typeof right === 'string' ? <Text style={s.small}>{right}</Text> : right}
     </View>
   );
@@ -106,7 +123,7 @@ export function T({
   children,
   style,
   muted,
-  size = 15,
+  size = 14,
   weight = 'regular',
   color,
   numberOfLines,
@@ -119,6 +136,7 @@ export function T({
   color?: string;
   numberOfLines?: number;
 }) {
+  const C = usePalette();
   return (
     <Text
       numberOfLines={numberOfLines}
@@ -163,6 +181,7 @@ export function Row({
   right?: ReactNode;
   accessibilityLabel?: string;
 }) {
+  const s = useStyles();
   const body = (
     <View style={[s.row, compact && { paddingVertical: 3, gap: 8 }, !last && s.rowLine]}>
       {left}
@@ -217,6 +236,8 @@ export function Btn({
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
+  const C = usePalette();
+  const s = useStyles();
   const primary = kind === 'primary';
   return (
     <Pressable
@@ -258,6 +279,8 @@ export function IconBtn({
   onPress: () => void;
   filled?: boolean;
 }) {
+  const C = usePalette();
+  const s = useStyles();
   return (
     <Pressable
       onPress={onPress}
@@ -275,6 +298,8 @@ export function IconBtn({
 }
 
 export function Pill({ title, on, onPress }: { title: string; on?: boolean; onPress: () => void }) {
+  const C = usePalette();
+  const s = useStyles();
   return (
     <Pressable
       onPress={onPress}
@@ -298,6 +323,8 @@ export function Segmented<V extends string>({
   onChange: (v: V) => void;
   label?: string;
 }) {
+  const C = usePalette();
+  const s = useStyles();
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={s.seg}>
       {options.map((o) => {
@@ -348,6 +375,7 @@ export function Field({
   autoFocus?: boolean;
   currency?: 'signed' | 'positive';
 }) {
+  const s = useStyles();
   return (
     <View style={{ gap: 6 }}>
       <T muted size={13}>
@@ -355,7 +383,9 @@ export function Field({
       </T>
       <View
         style={
-          currency ? [s.input, { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: big ? 56 : 48 }] : undefined
+          currency
+            ? [s.input, { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: big ? 56 : 48 }]
+            : undefined
         }
       >
         {currency && (
@@ -400,6 +430,7 @@ export function Toggle({
   onChange: (v: boolean) => void;
   last?: boolean;
 }) {
+  const C = usePalette();
   return (
     <Row
       label={label}
@@ -420,6 +451,8 @@ export function Toggle({
 }
 
 export function Chip({ text, gold }: { text: string; gold?: boolean }) {
+  const C = usePalette();
+  const s = useStyles();
   return (
     <View style={[s.chip, gold && { backgroundColor: C.goldSoft }]}>
       <Text style={{ fontSize: 11, fontFamily: F.semibold, color: gold ? C.gold : C.muted }}>{text}</Text>
@@ -427,7 +460,8 @@ export function Chip({ text, gold }: { text: string; gold?: boolean }) {
   );
 }
 
-export function Progress({ pct, color = C.green, label }: { pct: number; color?: string; label: string }) {
+export function Progress({ pct, color: customColor, label }: { pct: number; color?: string; label: string }) {
+  const C = usePalette();
   return (
     <View
       accessibilityRole="progressbar"
@@ -435,14 +469,21 @@ export function Progress({ pct, color = C.green, label }: { pct: number; color?:
       accessibilityValue={{ min: 0, max: 100, now: Math.round(pct) }}
       style={{ height: 6, borderRadius: 3, backgroundColor: C.line }}
     >
-      <View style={{ height: 6, borderRadius: 3, backgroundColor: color, width: `${Math.max(0, Math.min(100, pct))}%` }} />
+      <View
+        style={{
+          height: 6,
+          borderRadius: 3,
+          backgroundColor: customColor ?? C.green,
+          width: `${Math.max(0, Math.min(100, pct))}%`,
+        }}
+      />
     </View>
   );
 }
 
 export function Note({
   icon = 'check',
-  color = C.green,
+  color: customColor,
   title,
   children,
 }: {
@@ -451,11 +492,12 @@ export function Note({
   title: string;
   children?: ReactNode;
 }) {
+  const C = usePalette();
   return (
     <Card pad={14}>
       <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
         <View style={{ paddingTop: 2 }}>
-          <Icon name={icon} size={18} color={color} stroke={2.2} />
+          <Icon name={icon} size={18} color={customColor ?? C.green} stroke={2.2} />
         </View>
         <View style={{ flex: 1, gap: 4 }}>
           <T weight="medium">{title}</T>
@@ -472,64 +514,75 @@ export function Note({
   );
 }
 
-export const s = StyleSheet.create({
-  h1: { color: C.text, fontFamily: F.bold, fontSize: 28, letterSpacing: -0.5 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  back: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, alignSelf: 'flex-start' },
-  card: { backgroundColor: C.surface, borderRadius: 16, borderWidth: 1, borderColor: C.line },
-  h2Row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, gap: 8 },
-  h2: { color: C.muted, fontFamily: F.semibold, fontSize: 13, letterSpacing: 0.8 },
-  small: { color: C.muted, fontFamily: F.regular, fontSize: 13 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, minHeight: 48 },
-  rowLine: { borderBottomWidth: 1, borderBottomColor: C.line },
-  btn: {
-    minHeight: 52,
-    borderRadius: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingHorizontal: 18,
-  },
-  iconBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: C.surface,
-    borderWidth: 1,
-    borderColor: C.line,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pill: {
-    minHeight: 44,
-    paddingHorizontal: 14,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: C.line,
-    backgroundColor: C.surface,
-    justifyContent: 'center',
-  },
-  seg: {
-    flexDirection: 'row',
-    gap: 4,
-    padding: 4,
-    borderRadius: 12,
-    backgroundColor: C.surface,
-    borderWidth: 1,
-    borderColor: C.line,
-  },
-  segItem: { flex: 1, minHeight: 44, borderRadius: 9, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  input: {
-    minHeight: 48,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: C.line,
-    backgroundColor: C.surface,
-    color: C.text,
-    fontFamily: F.regular,
-    fontSize: 16,
-    paddingHorizontal: 14,
-  },
-  chip: { backgroundColor: C.line, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3 },
-});
+const stylesFor = (C: typeof dark) =>
+  StyleSheet.create({
+    h1: { color: C.text, fontFamily: F.bold, fontSize: 28, letterSpacing: -0.5 },
+    titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+    back: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, alignSelf: 'flex-start' },
+    card: { backgroundColor: C.surface, borderRadius: 16, borderWidth: 1, borderColor: C.line },
+    h2Row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, gap: 8 },
+    h2: { color: C.text, fontFamily: F.semibold, fontSize: 16, flexShrink: 1 },
+    small: { color: C.muted, fontFamily: F.regular, fontSize: 13 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, minHeight: 48 },
+    rowLine: { borderBottomWidth: 1, borderBottomColor: C.line },
+    btn: {
+      minHeight: 44,
+      borderRadius: 14,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      paddingHorizontal: 18,
+    },
+    iconBtn: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: C.surface,
+      borderWidth: 1,
+      borderColor: C.line,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    pill: {
+      minHeight: 44,
+      paddingHorizontal: 14,
+      borderRadius: 9,
+      borderWidth: 1,
+      borderColor: C.line,
+      backgroundColor: C.surface,
+      justifyContent: 'center',
+    },
+    seg: {
+      flexDirection: 'row',
+      gap: 4,
+      padding: 4,
+      borderRadius: 12,
+      backgroundColor: C.surface,
+      borderWidth: 1,
+      borderColor: C.line,
+    },
+    segItem: {
+      flex: 1,
+      minHeight: 44,
+      borderRadius: 9,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 6,
+    },
+    input: {
+      minHeight: 48,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: C.line,
+      backgroundColor: C.surface,
+      color: C.text,
+      fontFamily: F.regular,
+      fontSize: 16,
+      paddingHorizontal: 14,
+    },
+    chip: { backgroundColor: C.line, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3 },
+  });
+const darkStyles = stylesFor(dark),
+  lightStyles = stylesFor(light);
+const useStyles = () => (usePalette() === dark ? darkStyles : lightStyles);

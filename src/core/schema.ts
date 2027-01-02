@@ -75,7 +75,9 @@ export const schema: z.ZodType<MirvaData> = z.object({
       promoUntil: date.optional(),
       statementBalance: positive,
       fullBalance: positive,
-      readings: z.array(z.object({ lastPayment: id.optional(), date, expected: positive, actual: positive })).optional(),
+      readings: z
+        .array(z.object({ lastPayment: id.optional(), date, expected: positive, actual: positive }))
+        .optional(),
       minimum: positive,
       dueDay: day,
       plan,
@@ -147,6 +149,8 @@ export const schema: z.ZodType<MirvaData> = z.object({
     }),
   ),
   settings: z.object({
+    appearance: z.enum(['System', 'Light', 'Dark']).optional(),
+    funding: z.object({ split: flag, order: z.array(id), percentages: z.array(z.int().min(0).max(100)) }).optional(),
     accountType: z.enum(['Checking', 'Savings']).optional(),
     paysBills: flag.optional(),
     warning: positive.optional(),

@@ -4,7 +4,7 @@ import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 import { fmtShort } from '../core/dates';
 import type { Forecast } from '../core/forecast';
 import { T } from './kit';
-import { C, money } from './theme';
+import { usePalette, money } from './theme';
 
 /** Step chart of the projected balance, with the low point, safety floor and paydays marked. */
 export function BalanceChart({
@@ -26,13 +26,20 @@ export function BalanceChart({
   height?: number;
   axes?: boolean;
 }) {
+  const C = usePalette();
   const [w, setW] = useState(0);
   const pl = axes ? 40 : 0;
   const pr = 4;
   const pt = 10;
   const pb = axes ? 20 : 4;
   const pts = f.daily;
-  const max = Math.max(...(baseline?.daily.map((p) => p.balance) ?? []), f.start, f.floor * 2, ...pts.map((p) => p.balance), 1);
+  const max = Math.max(
+    ...(baseline?.daily.map((p) => p.balance) ?? []),
+    f.start,
+    f.floor * 2,
+    ...pts.map((p) => p.balance),
+    1,
+  );
   const step = niceStep(max);
   const ymax = Math.ceil(max / step) * step;
   const ymin = Math.min(0, ...(baseline?.daily.map((p) => p.low) ?? []), ...pts.map((p) => p.low));
@@ -107,12 +114,23 @@ export function BalanceChart({
             : null}
           <Path d={area} fill={C.gold} fillOpacity={0.1} />
           {!debt && (
-            <Line x1={pl} x2={w - pr} y1={y(f.floor)} y2={y(f.floor)} stroke={C.red} strokeWidth={1.25} strokeDasharray="4 4" />
+            <Line
+              x1={pl}
+              x2={w - pr}
+              y1={y(f.floor)}
+              y2={y(f.floor)}
+              stroke={C.red}
+              strokeWidth={1.25}
+              strokeDasharray="4 4"
+            />
           )}
           {baseline && (
             <Path
               d={baseline.daily
-                .map((p, i) => (i ? ' H' + x(i) : 'M' + x(0) + ' ' + y(baseline.start)) + ' V' + y(p.low) + ' V' + y(p.balance))
+                .map(
+                  (p, i) =>
+                    (i ? ' H' + x(i) : 'M' + x(0) + ' ' + y(baseline.start)) + ' V' + y(p.low) + ' V' + y(p.balance),
+                )
                 .join('')}
               fill="none"
               stroke={C.muted}
@@ -166,7 +184,8 @@ export function BalanceChart({
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
           onAccessibilityAction={(e) =>
             onSelect(
-              pts[Math.min(pts.length - 1, Math.max(0, cursor + (e.nativeEvent.actionName === 'increment' ? 1 : -1)))].date,
+              pts[Math.min(pts.length - 1, Math.max(0, cursor + (e.nativeEvent.actionName === 'increment' ? 1 : -1)))]
+                .date,
             )
           }
           onPress={(e) => {
@@ -191,7 +210,10 @@ export function BalanceChart({
             width: tooltipWidth,
             padding: 10,
             gap: 4,
-            left: Math.max(0, Math.min(w - tooltipWidth, x(hover) > w / 2 ? x(hover) - tooltipWidth - 12 : x(hover) + 12)),
+            left: Math.max(
+              0,
+              Math.min(w - tooltipWidth, x(hover) > w / 2 ? x(hover) - tooltipWidth - 12 : x(hover) + 12),
+            ),
             backgroundColor: C.bg,
             borderRadius: 10,
             borderWidth: 1,
@@ -244,6 +266,7 @@ const Dot = ({ color, dash }: { color: string; dash?: boolean }) => (
   />
 );
 export function ChartLegend({ f }: { f: Forecast }) {
+  const C = usePalette();
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginTop: 8 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>

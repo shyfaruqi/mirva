@@ -5,9 +5,10 @@ import { fmtShort } from '../core/dates';
 import { useStore } from '../state/store';
 import { BalanceChart } from './BalanceChart';
 import { Card, H2, Segmented, T } from './kit';
-import { money, C } from './theme';
+import { usePalette, money } from './theme';
 
 export function CashForecast({ onSelect }: { onSelect?: (day: string) => void }) {
+  const C = usePalette();
   const { data, todayISO } = useStore();
   const [range, setRange] = useState('30');
   const forecast = useMemo(

@@ -1,3 +1,4 @@
+import { Landscape } from '../../ui/Landscape';
 import {
   activityDate,
   compareActivity,
@@ -15,9 +16,10 @@ import { buildForecast } from '../../core/forecast';
 import { useStore } from '../../state/store';
 import { CashForecast } from '../../ui/CashForecast';
 import { Card, H2, Row, Screen, Segmented, T, useWide } from '../../ui/kit';
-import { C, cashColor, money } from '../../ui/theme';
+import { usePalette, cashColor, money } from '../../ui/theme';
 
 export default function Timeline() {
+  const C = usePalette();
   const { forecast: base, data, viewOnly } = useStore();
 
   const wide = useWide();
@@ -172,7 +174,8 @@ export default function Timeline() {
     </Card>
   );
   return (
-    <Screen title="Calendar" maxWidth={960}>
+    <Screen maxWidth={1100}>
+      <Landscape title="Calendar" compact label={data.accountName ?? 'Household'} />
       <Segmented
         label="View"
         value={mode}
@@ -287,7 +290,7 @@ export default function Timeline() {
                             <T
                               weight="semibold"
                               size={13}
-                              color={cashColor(e.amount)}
+                              color={cashColor(e.amount, C)}
                               style={e.included ? { textDecorationLine: 'line-through' } : undefined}
                             >
                               {money(e.amount, { sign: true })}

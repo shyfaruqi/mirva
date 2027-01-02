@@ -5,25 +5,28 @@ import { validMoney } from '../../core/money';
 import { useState } from 'react';
 import { openURL } from 'expo-linking';
 import { request, supported } from '../../state/reminders';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Alert, Platform, Pressable, View } from 'react-native';
 import { type Settings as S } from '../../core/types';
 import { useStore } from '../../state/store';
 import { useWide, Btn, Field, Card, H2, Row, Screen, T, Toggle } from '../../ui/kit';
 import { Icon } from '../../ui/icons';
-import { parseMoney, C, money } from '../../ui/theme';
-
-const chevron = <Icon name="chevron" size={18} color={C.muted} />;
+import { usePalette, parseMoney, money } from '../../ui/theme';
 
 export default function Settings() {
+  const C = usePalette();
+  const chevron = <Icon name="chevron" size={18} color={C.muted} />;
   const { data, update, erase, portfolio, change, todayISO } = useStore();
   const wide = useWide();
-  const sections = ['Accounts', 'Budget rules', 'Display', 'Reminders', 'Backups'];
-  const [page, select] = useState('Accounts');
+  const sections = ['Budget rules', 'Sharing', 'Reminders', 'Appearance', 'Backups'];
+  const { section } = useLocalSearchParams<{ section?: string }>();
+  const page = section && sections.includes(section) ? section : 'Budget rules';
+  const select = (section: string) => router.setParams({ section });
   const [notice, setNotice] = useState('');
   const s = data.settings;
   const set = (patch: Partial<S>) => update((d) => ({ ...d, settings: { ...d.settings, ...patch } }));
-  const go = (pathname: string, params?: Record<string, string>) => router.push(params ? { pathname, params } : pathname);
+  const go = (pathname: string, params?: Record<string, string>) =>
+    router.push(params ? { pathname, params } : pathname);
 
   const confirmReset = () => {
     const doIt = () => {
@@ -41,8 +44,8 @@ export default function Settings() {
   };
 
   return (
-    <Screen maxWidth={1024}>
-      <Landscape title="Settings" label={data.accountName ?? 'Mirva'} />
+    <Screen maxWidth={1100}>
+      <Landscape compact title="Settings" label={data.accountName ?? 'Mirva'} />
       <View style={{ flexDirection: wide ? 'row' : 'column', gap: 18 }}>
         {wide ? (
           <View style={{ width: 220 }}>
@@ -67,13 +70,13 @@ export default function Settings() {
           />
         )}
         <View style={{ flex: 1, gap: 14 }}>
-          {page === 'Accounts' && (
+          {page === 'Sharing' && (
             <>
               <Card pad={14}>
-                <H2>Accounts</H2>
+                <H2>Household</H2>
                 <Row
                   label={data.accountName ?? 'Checking'}
-                  sub="Manage accounts and transfers"
+                  sub="Switch or add a budget"
                   onPress={() => go('/accounts')}
                   right={chevron}
                 />
@@ -83,32 +86,18 @@ export default function Settings() {
                   value={s.paysBills !== false}
                   onChange={(paysBills) => set({ paysBills })}
                 />
-                {s.paysBills === false && (
-                  <AmountSetting
-                    label="Savings target"
-                    value={s.goalTarget ?? 0}
-                    onSave={(goalTarget) => set({ goalTarget })}
-                  />
-                )}
-                <Row
-                  label="Income and paychecks"
-                  sub={data.incomes.map((i) => i.name).join(', ') || 'Add your paychecks'}
-                  onPress={() => go('/income')}
-                  right={chevron}
-                />
-                <Row
-                  label="Savings accounts"
-                  sub={data.savings.accounts.map((a) => `${a.name}, ${a.apr}%`).join(' · ') || 'Add an account'}
-                  onPress={() => go('/savings')}
-                  right={chevron}
-                  last
-                />
               </Card>
             </>
           )}
-          {page === 'Display' && (
+          {page === 'Appearance' && (
             <Card>
-              <H2>Display</H2>
+              <H2>Appearance</H2>
+              <Dropdown
+                label="Theme"
+                value={s.appearance ?? 'Dark'}
+                options={['System', 'Light', 'Dark'].map((value) => ({ value, label: value }))}
+                onChange={(v) => set({ appearance: v as S['appearance'] })}
+              />
               <Dropdown
                 label="Checklist spacing"
                 value={s.roomy ? 'Roomy' : 'Compact'}
@@ -175,25 +164,6 @@ export default function Settings() {
                       step={25}
                       money
                       onChange={(v) => set({ weeklySpending: v })}
-                    />
-                  }
-                  last
-                />
-              </Card>
-
-              <Card pad={14}>
-                <H2>Extra money</H2>
-                <Row
-                  label="Emergency fund goal"
-                  sub="Used by the emergency-first strategy"
-                  right={
-                    <Stepper
-                      value={s.emergencyGoal}
-                      min={0}
-                      max={50000}
-                      step={500}
-                      money
-                      onChange={(v) => set({ emergencyGoal: v })}
                     />
                   }
                   last
@@ -281,7 +251,12 @@ export default function Settings() {
                     }
                   />
                 ))}
-                <Row label="Share plan" sub="Share a folder or import a copy" onPress={() => go('/share')} right={chevron} />
+                <Row
+                  label="Share plan"
+                  sub="Share a folder or import a copy"
+                  onPress={() => go('/share')}
+                  right={chevron}
+                />
                 <Row
                   label="Backup and Excel"
                   sub="Save a backup file and an Excel workbook, or restore"
@@ -293,8 +268,8 @@ export default function Settings() {
               <Card pad={14}>
                 <H2>Privacy</H2>
                 <T muted size={13}>
-                  Mirva saves locally. Optional household sync writes readable copies to your chosen folder. Exports and device
-                  backups can also contain your plan.
+                  Mirva saves locally. Optional household sync writes readable copies to your chosen folder. Exports and
+                  device backups can also contain your plan.
                 </T>
 
                 <Row
@@ -316,7 +291,9 @@ export default function Settings() {
               label="Privacy policy"
               onPress={() =>
                 openURL(
-                  'https://github.com/shyfaruqi/mirva/blob/main/PRIVACY-' + (Platform.OS === 'ios' ? 'IOS' : 'ANDROID') + '.md',
+                  'https://github.com/shyfaruqi/mirva/blob/main/PRIVACY-' +
+                    (Platform.OS === 'ios' ? 'IOS' : 'ANDROID') +
+                    '.md',
                 ).catch(() => Alert.alert('Could not open the privacy policy'))
               }
               right={chevron}
@@ -342,7 +319,13 @@ function AmountSetting({
   const [draft, edit] = useState<string>();
   return (
     <View style={{ gap: 8, paddingVertical: 8 }}>
-      <Field label={label} currency="positive" keyboard="decimal-pad" value={draft ?? String(value)} onChangeText={edit} />
+      <Field
+        label={label}
+        currency="positive"
+        keyboard="decimal-pad"
+        value={draft ?? String(value)}
+        onChangeText={edit}
+      />
       {draft !== undefined && (
         <Btn
           title={'Save ' + label.toLowerCase()}
@@ -373,6 +356,7 @@ function Stepper({
   suffix?: string;
   money?: boolean;
 }) {
+  const C = usePalette();
   const btn = (label: string, delta: number) => (
     <Pressable
       onPress={() => onChange(Math.max(min, Math.min(max, value + delta)))}

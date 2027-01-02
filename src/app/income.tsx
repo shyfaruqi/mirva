@@ -8,9 +8,10 @@ import { incomeAmountOn } from '../core/forecast';
 import { cadenceLabel } from '../core/schedule';
 import { useStore } from '../state/store';
 import { Btn, Card, Field, H2, IconBtn, Row, Screen, T } from '../ui/kit';
-import { C, money, parseMoney } from '../ui/theme';
+import { usePalette, money, parseMoney } from '../ui/theme';
 
 export default function IncomeScreen() {
+  const C = usePalette();
   const { data, forecast, update, todayISO } = useStore();
   const [adding, setAdding] = useState<string | null>(null);
   const [from, setFrom] = useState(todayISO);
@@ -45,7 +46,7 @@ export default function IncomeScreen() {
 
   return (
     <Screen
-      back="Settings"
+      back="Accounts"
       title="Income"
       right={
         <IconBtn

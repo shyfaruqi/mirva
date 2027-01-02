@@ -1,3 +1,4 @@
+import { categoryIcon } from './Dropdown';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { upcomingChecks, uncheck, type ChecklistRow } from '../core/paychecks';
@@ -8,7 +9,7 @@ import { buildForecast, type ForecastEvent } from '../core/forecast';
 import { validMoney } from '../core/money';
 import { useStore } from '../state/store';
 import { Btn, Field, Pill, Row, T } from './kit';
-import { C, cashColor, money, parseMoney } from './theme';
+import { usePalette, cashColor, money, parseMoney } from './theme';
 
 function useCheckOff() {
   const { update } = useStore();
@@ -17,7 +18,9 @@ function useCheckOff() {
       const current =
         buildForecast(d, t).events.find((x) => x.key === e.key) ??
         upcomingChecks(d, t).find((x) => x.key === e.key) ??
-        (e.type === 'card' && e.amount === 0 && d.cards.some((c) => c.id === e.refId && c.active && c.fullBalance >= amount)
+        (e.type === 'card' &&
+        e.amount === 0 &&
+        d.cards.some((c) => c.id === e.refId && c.active && c.fullBalance >= amount)
           ? e
           : undefined);
       if (!current || current.type === 'spending' || amount <= 0 || current.amount !== e.amount) return d;
@@ -35,6 +38,7 @@ function useCheckOff() {
     });
 }
 export function CheckOff({ event: e }: { event: ChecklistRow }) {
+  const C = usePalette();
   const pay = useCheckOff();
   const { forecast, data, update, viewOnly } = useStore();
   if (e.type === 'spending') return null;
@@ -62,8 +66,8 @@ export function CheckOff({ event: e }: { event: ChecklistRow }) {
           height: 24,
           borderRadius: 7,
           borderWidth: 2,
-          borderColor: e.overdue && !e.included ? C.red : cashColor(e.amount),
-          backgroundColor: e.included ? cashColor(e.amount) : 'transparent',
+          borderColor: e.overdue && !e.included ? C.red : cashColor(e.amount, C),
+          backgroundColor: e.included ? cashColor(e.amount, C) : 'transparent',
           alignItems: 'center',
           justifyContent: 'center',
         }}
@@ -118,7 +122,8 @@ export function PaymentEntry({
             if (editingDate)
               update((d, t) => {
                 const current =
-                  buildForecast(d, t).events.find((x) => x.key === e.key) ?? upcomingChecks(d, t).find((x) => x.key === e.key);
+                  buildForecast(d, t).events.find((x) => x.key === e.key) ??
+                  upcomingChecks(d, t).find((x) => x.key === e.key);
                 return current?.amount === e.amount ? setDateAmount(d, current, amount) : d;
               });
             else pay(e, amount);
@@ -159,6 +164,7 @@ export function ActualEntry({ event: e, close }: { event: ForecastEvent; close: 
   );
 }
 export function BillDue({ event: e, when }: { event: ChecklistRow; when: string }) {
+  const C = usePalette();
   const [editing, setEditing] = useState(false);
   const { viewOnly, data } = useStore();
   const editable = !viewOnly && !e.included && (!e.estimate || e.type !== 'card');
@@ -169,7 +175,22 @@ export function BillDue({ event: e, when }: { event: ChecklistRow; when: string 
         label={e.label}
         struck={e.included}
         sub={when}
-        left={<CheckOff event={e} />}
+        left={
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <CheckOff event={e} />
+            <Icon
+              size={16}
+              color={e.amount > 0 ? C.green : C.gold}
+              name={
+                e.amount > 0
+                  ? 'savings'
+                  : e.type === 'card' || e.type === 'loan'
+                    ? 'bills'
+                    : categoryIcon(data.bills.find((b) => b.id === e.refId)?.category)
+              }
+            />
+          </View>
+        }
         right={
           <Pressable
             hitSlop={10}
@@ -181,7 +202,7 @@ export function BillDue({ event: e, when }: { event: ChecklistRow; when: string 
               style={e.included ? { textDecorationLine: 'line-through' } : undefined}
               size={data.settings.roomy ? 15 : 13}
               weight="semibold"
-              color={cashColor(e.amount)}
+              color={cashColor(e.amount, C)}
             >
               {money(e.amount, { sign: true })}
             </T>

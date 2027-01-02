@@ -1,16 +1,23 @@
-import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, useFonts } from '@expo-google-fonts/inter';
+import {
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+  Inter_700Bold,
+  useFonts,
+} from '@expo-google-fonts/inter';
 import { useEffect, useState } from 'react';
 import { decode, type Portfolio } from '../core/schema';
 import { pickTextFile } from '../lib/files';
 import { Stack, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Platform, View } from 'react-native';
+import { Platform, View, useColorScheme } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StoreProvider, useStore } from '../state/store';
 import { Btn, Screen, T } from '../ui/kit';
-import { C } from '../ui/theme';
+import { usePalette, Palette, C as dark, light } from '../ui/theme';
 
 function RestoreFile() {
+  const C = usePalette();
   const { recoverFile } = useStore();
   const [preview, setPreview] = useState<Portfolio>();
   const [invalid, setInvalid] = useState(false);
@@ -42,7 +49,20 @@ function RestoreFile() {
   );
 }
 function Gate() {
-  const { ready, saving, unsaved, failure, reminderError, retry, recover, recoverable, demo, toggleDemo } = useStore();
+  const { data } = useStore();
+  const system = useColorScheme();
+  const preference = data.settings.appearance ?? 'Dark';
+  const colors = preference === 'Light' || (preference === 'System' && system === 'light') ? light : dark;
+  return (
+    <Palette.Provider value={colors}>
+      <StatusBar style={colors === light ? 'dark' : 'light'} />
+      <Content />
+    </Palette.Provider>
+  );
+}
+function Content() {
+  const C = usePalette();
+  const { ready, unsaved, failure, reminderError, retry, recover, recoverable, demo, toggleDemo } = useStore();
   useEffect(() => {
     if (Platform.OS !== 'web' || !unsaved) return;
     const warn = (e: BeforeUnloadEvent) => {
@@ -75,11 +95,6 @@ function Gate() {
         />
       )}
       {!!reminderError && <T color={C.gold}>{reminderError}</T>}
-      {saving && (
-        <T muted size={12}>
-          Saving changes…
-        </T>
-      )}
       {!!failure && (
         <View>
           <T color={C.red}>{failure}</T>
@@ -96,10 +111,10 @@ function Gate() {
 }
 
 export default function RootLayout() {
+  const C = usePalette();
   const [loaded] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
   return (
     <SafeAreaProvider style={{ backgroundColor: C.bg }}>
-      <StatusBar style="light" />
       <StoreProvider>{loaded ? <Gate /> : <View style={{ flex: 1, backgroundColor: C.bg }} />}</StoreProvider>
     </SafeAreaProvider>
   );

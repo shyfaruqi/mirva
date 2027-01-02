@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, Text, View, Platform } from 'react-native';
 import Svg, { Defs, G, Path, Circle, Use, LinearGradient, Stop, Rect } from 'react-native-svg';
 import { T, useWide } from './kit';
-import { C } from './theme';
+import { usePalette } from './theme';
 export function Landscape({ title, label, compact = false }: { title: string; label: string; compact?: boolean }) {
   const wide = useWide();
   return (
@@ -22,16 +22,11 @@ export function Landscape({ title, label, compact = false }: { title: string; la
           position: 'absolute',
           top: 0,
           bottom: 0,
-          right: compact && wide ? '27%' : 0,
+          right: 0,
           width: compact && wide ? '45%' : '62%',
         }}
       >
-        <Svg
-          width="100%"
-          height="100%"
-          viewBox="0 0 590 150"
-          preserveAspectRatio={compact && wide ? 'xMaxYMid meet' : 'xMaxYMax slice'}
-        >
+        <Svg width="100%" height="100%" viewBox="0 0 590 150" preserveAspectRatio="xMaxYMid slice">
           <Defs>
             <G id="mrv-tree">
               <Path d="M0 0L-6 15 -3 14 -9 25 -5 24 -12 36 -7 34 -14 47 14 47 7 34 12 36 5 24 9 25 3 14 6 15Z" />
@@ -39,14 +34,22 @@ export function Landscape({ title, label, compact = false }: { title: string; la
             </G>
           </Defs>
           <Circle fill="#f3c37b" cx="374" cy="64" r="36" />
-          <Path d="M131 67h60m40-29h53m-32 6h57m68 1h61m-33-5h50m-66 24h47" fill="none" stroke="#223331" strokeWidth="2" />
+          <Path
+            d="M131 67h60m40-29h53m-32 6h57m68 1h61m-33-5h50m-66 24h47"
+            fill="none"
+            stroke="#223331"
+            strokeWidth="2"
+          />
           <Path
             d="M212 46q6-2 10 4 2-6 9-7m21-17q5 0 8 4 3-6 9-6m37 30q4-1 7 2 2-4 6-4"
             fill="none"
             stroke="#2d4942"
             strokeWidth="1.7"
           />
-          <Path fill="#3e6059" d="M0 112L120 98 201 65 252 80 302 58 349 81 401 69 440 47 463 60 526 27 590 54V150H0Z" />
+          <Path
+            fill="#3e6059"
+            d="M0 112L120 98 201 65 252 80 302 58 349 81 401 69 440 47 463 60 526 27 590 54V150H0Z"
+          />
           <Path fill="#2d4942" d="M0 108Q92 66 176 91T343 95Q386 80 438 80L590 41V150H0Z" />
           <Path fill="#223331" d="M88 108Q200 102 314 100T535 97L542 150H100Z" />
           <G stroke="#f3c37b" strokeWidth="2" strokeLinecap="round">
@@ -67,7 +70,10 @@ export function Landscape({ title, label, compact = false }: { title: string; la
             <Use href="#mrv-tree" transform="translate(584 36) scale(1.34)" />
           </G>
           <Path d="M445 102V83L461 66H489L505 84V100Z" fill="#f3c37b" />
-          <Path fill="#162a25" d="M438 85L460 62H490L512 85H474L460 70 446 85ZM476 85H506V101H476ZM453 88H461V102H453Z" />
+          <Path
+            fill="#162a25"
+            d="M438 85L460 62H490L512 85H474L460 70 446 85ZM476 85H506V101H476ZM453 88H461V102H453Z"
+          />
           <Path fill="#f3c37b" d="M482 88H489V95H482ZM494 88H501V95H494Z" />
           <Path
             d="M401 140q68-14 112-21m-64 28q79-25 126-24M123 117l44 3m-60 5l102 9"
@@ -89,13 +95,20 @@ export function Landscape({ title, label, compact = false }: { title: string; la
       <T size={11} weight="bold" color="#edc58b" style={{ letterSpacing: 1.4 }}>
         {label.toUpperCase()}
       </T>
-      <Text style={{ fontFamily: Platform.OS === 'android' ? 'serif' : 'Georgia', color: '#faf6ed', fontSize: wide ? 38 : 28 }}>
+      <Text
+        style={{
+          fontFamily: Platform.OS === 'android' ? 'serif' : 'Georgia',
+          color: '#faf6ed',
+          fontSize: wide ? 38 : 28,
+        }}
+      >
         {title}
       </Text>
     </View>
   );
 }
 export function Help({ label, children }: { label: string; children: string }) {
+  const C = usePalette();
   const [hover, setHover] = useState(false),
     [focus, setFocus] = useState(false),
     [open, setOpen] = useState(false);

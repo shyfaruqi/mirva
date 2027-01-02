@@ -1,5 +1,5 @@
 import Svg, { Circle, G, Path } from 'react-native-svg';
-import { C } from './theme';
+import { usePalette } from './theme';
 
 const PATHS: Record<string, string> = {
   today: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
@@ -32,7 +32,7 @@ export type IconName = keyof typeof PATHS;
 export function Icon({
   name,
   size = 22,
-  color = C.text,
+  color,
   stroke = 1.8,
 }: {
   name: IconName;
@@ -40,15 +40,30 @@ export function Icon({
   color?: string;
   stroke?: number;
 }) {
+  const C = usePalette();
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" accessibilityElementsHidden importantForAccessibility="no">
-      <Path d={PATHS[name]} stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" />
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no"
+    >
+      <Path
+        d={PATHS[name]}
+        stroke={color ?? C.text}
+        strokeWidth={stroke}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </Svg>
   );
 }
 
 /** Native rendering of assets/brand/Mirva-dark.svg. */
 export function Logo({ size = 32 }: { size?: number }) {
+  const C = usePalette();
   return (
     <Svg width={size * 3.29} height={size} viewBox="0 0 329 100" accessibilityLabel="Mirva" accessibilityRole="image">
       <G id="jewel">
@@ -57,7 +72,7 @@ export function Logo({ size = 32 }: { size?: number }) {
         <Path fill="#D9B783" d="M38 29L50 19L62 29L50 45Z" />
       </G>
       <G transform="translate(122 21)" fillRule="evenodd" strokeLinejoin="round">
-        <G fill="#FAF7EF">
+        <G fill={C.text}>
           <Path transform="translate(0)" d="M0 57V0H8L30 40L52 0H60V57H53V12L31.5 51H28.5L7 12V57Z" />
           <Path transform="translate(72)" d="M0 16H7V57H0ZM-1 4A4.5 4.5 0 1 1 8 4A4.5 4.5 0 1 1 -1 4Z" />
           <Path transform="translate(90)" d="M0 16H7V24C10 18 15 14.5 23 15V22C13 21 7 27 7 37V57H0Z" />

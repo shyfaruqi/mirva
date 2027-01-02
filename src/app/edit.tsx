@@ -12,7 +12,17 @@ import { buildForecast } from '../core/forecast';
 import { validMoney } from '../core/money';
 import { occurrences } from '../core/schedule';
 import { addDays } from '../core/dates';
-import type { Bill, Cadence, CardPlan, CreditCard, Income, MirvaData, Loan, SavingsAccount, SavingsGoal } from '../core/types';
+import type {
+  Bill,
+  Cadence,
+  CardPlan,
+  CreditCard,
+  Income,
+  MirvaData,
+  Loan,
+  SavingsAccount,
+  SavingsGoal,
+} from '../core/types';
 import { useStore } from '../state/store';
 import { Btn, Card, Field, Screen, Segmented, T, Toggle, useWide, H2 } from '../ui/kit';
 import { money, parseMoney } from '../ui/theme';
@@ -63,7 +73,10 @@ export default function Edit() {
     active: (existing as CreditCard | undefined)?.active ?? true,
     promo: !!(existing as CreditCard | undefined)?.promoUntil,
   }));
-  const f = (name: string) => ({ value: v[name] ?? '', onChangeText: (s: string) => setV((o) => ({ ...o, [name]: s })) });
+  const f = (name: string) => ({
+    value: v[name] ?? '',
+    onChangeText: (s: string) => setV((o) => ({ ...o, [name]: s })),
+  });
   const num = (name: string) => parseMoney(v[name] ?? '');
 
   const numeric = [
@@ -97,7 +110,8 @@ export default function Edit() {
         Number.isInteger(num('paymentsLeft')) &&
         num('paymentsLeft') > 0 &&
         num('balance') > 0 &&
-        (!v.totalPayments || (Number.isInteger(num('totalPayments')) && num('totalPayments') >= num('paymentsLeft'))))) &&
+        (!v.totalPayments ||
+          (Number.isInteger(num('totalPayments')) && num('totalPayments') >= num('paymentsLeft'))))) &&
     (k !== 'goal' || num('target') > 0) &&
     (v.plan !== 'custom' || num('planAmount') > 0);
   const bill: Bill = {
@@ -187,8 +201,8 @@ export default function Edit() {
             id: itemId,
             name: v.name || 'Goal',
             target: num('target'),
-            saved: num('saved'),
-            monthly: num('monthly'),
+            saved: 0,
+            monthly: 0,
           };
           const goals = d.savings.goals.some((x) => x.id === itemId)
             ? d.savings.goals.map((x) => (x.id === itemId ? g : x))
@@ -280,7 +294,11 @@ export default function Edit() {
             options={[
               { value: '', label: 'Uncategorized', icon: 'tag' },
               ...[
-                ...new Set([...commonCategories, ...data.bills.map((b) => b.category), ...data.loans.map((l) => l.category)]),
+                ...new Set([
+                  ...commonCategories,
+                  ...data.bills.map((b) => b.category),
+                  ...data.loans.map((l) => l.category),
+                ]),
               ].flatMap((cat) => (cat ? [{ value: 'cat:' + cat, label: cat, icon: categoryIcon(cat) }] : [])),
               { value: 'new', label: 'New category', icon: 'plus' },
             ]}
@@ -326,7 +344,11 @@ export default function Edit() {
               <Dropdown
                 label="Paid from"
                 value={
-                  v.cardSource === undefined ? 'cash' : data.cards.some((c) => c.id === v.cardId) ? 'card:' + v.cardId : 'other'
+                  v.cardSource === undefined
+                    ? 'cash'
+                    : data.cards.some((c) => c.id === v.cardId)
+                      ? 'card:' + v.cardId
+                      : 'other'
                 }
                 options={[
                   { value: 'cash', label: data.accountName ?? 'Checking', icon: 'bills' },
@@ -349,7 +371,11 @@ export default function Edit() {
                 }
               />
               {v.cardSource !== undefined && !data.cards.some((c) => c.id === v.cardId) && (
-                <Field label="Card name" {...f('cardSource')} hint="Add the card in Bills to include its payments." />
+                <Field
+                  label="Card name"
+                  {...f('cardSource')}
+                  hint="Add the card in Accounts to include its payments."
+                />
               )}
               {!wide && preview && <T muted>Available after bills · {money(preview.safeToUse)}</T>}
             </>
@@ -364,7 +390,12 @@ export default function Edit() {
       {k === 'card' ? (
         <>
           <Row2>
-            <Field label="Statement balance" hint="Still due on this statement" {...f('statement')} keyboard="decimal-pad" />
+            <Field
+              label="Statement balance"
+              hint="Still due on this statement"
+              {...f('statement')}
+              keyboard="decimal-pad"
+            />
             <Field
               label="Full balance"
               hint="Total owed before today’s scheduled charges"
@@ -434,17 +465,10 @@ export default function Edit() {
 
       {k === 'goal' ? (
         <>
-          <Row2>
-            <Field label="Target" currency="positive" {...f('target')} keyboard="decimal-pad" />
-            <Field label="Saved so far" currency="positive" {...f('saved')} keyboard="decimal-pad" />
-          </Row2>
-          <Field
-            label="Monthly amount"
-            currency="positive"
-            {...f('monthly')}
-            keyboard="decimal-pad"
-            hint="Used to show when you'll reach it."
-          />
+          <Field label="Target" currency="positive" {...f('target')} keyboard="decimal-pad" />
+          {!id && data.savings.goals.length > 0 && (
+            <T muted>Starts after your other goals. Change the split to start sooner.</T>
+          )}
         </>
       ) : null}
 
@@ -554,7 +578,10 @@ function cadence(v: Record<string, string>): Cadence {
   if (kind === 'once') return { kind, date: v.anchor };
   if (kind === 'quarterly') return { kind, anchor: v.anchor };
   if (kind === 'weekly' || kind === 'biweekly' || kind === 'yearly')
-    return { kind, anchor: /^\d{4}-\d{2}-\d{2}$/.test(v.anchor ?? '') ? v.anchor : new Date().toISOString().slice(0, 10) };
+    return {
+      kind,
+      anchor: /^\d{4}-\d{2}-\d{2}$/.test(v.anchor ?? '') ? v.anchor : new Date().toISOString().slice(0, 10),
+    };
   return { kind: 'monthly', day: clampDay(Number(v.day) || 1) };
 }
 
