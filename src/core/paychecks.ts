@@ -15,6 +15,12 @@ export function upcomingChecks(data: MirvaData, today: string, through = addDays
 }
 
 export type ChecklistRow = ForecastEvent & { included?: boolean; paidOn?: string };
+export function activityDate(e: ChecklistRow) {
+  return e.paidOn ?? e.overdueFrom ?? e.date;
+}
+export function compareActivity(a: ChecklistRow, b: ChecklistRow) {
+  return activityDate(a).localeCompare(activityDate(b)) || compareSchedule(a, b);
+}
 export function checkedSince(data: MirvaData, today: string) {
   return addDays(today, -(data.settings.checkedDays ?? 10));
 }
@@ -48,7 +54,7 @@ export function balanceChecklist(data: MirvaData, f: Forecast, month?: string) {
     if (inRange(e) && !rows.has(e.key)) rows.set(e.key, { ...e, balanceAfter: 0 });
   for (const e of recentlyChecked(data, f, month ? undefined : checkedSince(data, f.today)))
     if ((!month || inRange(e)) && !rows.has(e.key)) rows.set(e.key, e);
-  return [...rows.values()].sort(compareSchedule);
+  return [...rows.values()].sort(compareActivity);
 }
 
 export function recentlyChecked(data: MirvaData, f: Forecast, from?: string) {
@@ -74,7 +80,7 @@ export function recentlyChecked(data: MirvaData, f: Forecast, from?: string) {
       included: true,
     });
   }
-  return [...rows.values()].sort(compareSchedule);
+  return [...rows.values()].sort(compareActivity);
 }
 
 export function uncheck(data: MirvaData, e: ChecklistRow) {

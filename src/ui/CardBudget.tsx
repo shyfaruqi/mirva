@@ -11,13 +11,59 @@ import { fmtShort } from '../core/dates';
 import { nextDueDate } from '../core/forecast';
 import { total } from '../core/money';
 import { useStore } from '../state/store';
-import { Card, H2, Pill, Row, T } from './kit';
+import { Btn, Card, H2, Pill, Row, T, useWide } from './kit';
 import { CheckOff, PaymentEntry } from './CheckOff';
 import { money, C } from './theme';
 
-export function CardBudget() {
-  const { data, forecast: f, todayISO } = useStore();
+export function CreditCards() {
+  const { data, viewOnly } = useStore();
+  const wide = useWide();
+  const [choice, setChoice] = useState('all');
   const [expanded, setExpanded] = useState<string>();
+  const selected = data.cards.find((c) => 'card:' + c.id === choice);
+  const filter = selected || choice === 'unassigned' ? choice : 'all';
+  function expand(id?: string) {
+    setExpanded(id);
+    setChoice(id ? 'card:' + id : 'all');
+  }
+  return (
+    <View style={{ flexDirection: wide ? 'row' : 'column', gap: 14 }}>
+      <View style={{ flex: wide ? 1 : undefined, minWidth: 0 }}>
+        <CardBudget expanded={expanded} setExpanded={expand} />
+      </View>
+      <View style={{ flex: wide ? 1 : undefined, gap: 10, minWidth: 0 }}>
+        <Dropdown
+          label="Filter transactions"
+          value={filter}
+          onChange={(v) => {
+            setChoice(v);
+            if (v !== 'card:' + expanded) setExpanded(undefined);
+          }}
+          options={[
+            { value: 'all', label: 'All cards' },
+            ...data.cards.map((c) => ({ value: 'card:' + c.id, label: c.name })),
+            { value: 'unassigned', label: 'Unassigned' },
+          ]}
+        />
+        {!viewOnly && (
+          <Btn
+            title="Add bill"
+            icon="plus"
+            onPress={() =>
+              router.push({
+                pathname: '/edit',
+                params: { kind: 'bill', charge: '1', card: selected?.id ?? (filter === 'unassigned' ? '' : undefined) },
+              })
+            }
+          />
+        )}
+        <CardBills key={filter} filter={filter} />
+      </View>
+    </View>
+  );
+}
+function CardBudget({ expanded, setExpanded }: { expanded?: string; setExpanded: (id?: string) => void }) {
+  const { data, forecast: f, todayISO } = useStore();
   const budget = cardBudget(data, f);
   const { cards, unlinked, owed, projected, end, beforePay, extra } = budget;
   const open = (id?: string) => router.push({ pathname: '/edit', params: { kind: 'card', id } });
@@ -155,19 +201,30 @@ export function CardBudget() {
     </Card>
   );
 }
-export function CardBills() {
+function CardBills({ filter }: { filter: string }) {
   const { data, todayISO, update, forecast, viewOnly } = useStore();
   const [editing, setEditing] = useState<string>();
   const end = forecast.daily[forecast.daily.length - 1].date;
+  const bills = data.bills.filter((b) => {
+    if (!b.cardSource) return false;
+    const card = linkedCard(b, data.cards);
+    return filter === 'all' || (card ? 'card:' + card.id : 'unassigned') === filter;
+  });
   return (
     <Card pad={12}>
-      {!data.bills.some((b) => b.cardSource) && <T muted>No bills charged to cards yet.</T>}
-      {data.bills.some((b) => b.cardSource) && (
-        <View style={{ gap: 10, marginTop: 12 }}>
-          <H2>Bills charged to cards</H2>
-
-          {data.bills
-            .filter((b) => b.cardSource)
+      <H2 right={String(bills.length)}>Bills charged to cards</H2>
+      {!bills.length && (
+        <T muted>
+          {filter === 'unassigned'
+            ? 'No unassigned charges.'
+            : filter === 'all'
+              ? 'No bills charged to cards yet.'
+              : 'No bills on this card yet.'}
+        </T>
+      )}
+      {bills.length > 0 && (
+        <View style={{ gap: 10, marginTop: 8 }}>
+          {bills
             .sort(
               (a, b) =>
                 (a.cadence.kind === 'monthly' ? a.cadence.day : 32) - (b.cadence.kind === 'monthly' ? b.cadence.day : 32),

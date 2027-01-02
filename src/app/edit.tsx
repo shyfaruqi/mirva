@@ -28,7 +28,13 @@ const TITLES: Record<Kind, string> = {
 };
 
 export default function Edit() {
-  const { kind, id, paste, charge } = useLocalSearchParams<{ charge?: string; kind: Kind; id?: string; paste?: string }>();
+  const {
+    kind,
+    id,
+    paste,
+    charge,
+    card: cardParam,
+  } = useLocalSearchParams<{ card?: string; charge?: string; kind: Kind; id?: string; paste?: string }>();
   const { data, update, todayISO, forecast } = useStore();
   const wide = useWide();
   const [mode, setMode] = useState<'bill' | 'loan' | 'paste'>(paste ? 'paste' : kind === 'loan' ? 'loan' : 'bill');
@@ -47,9 +53,10 @@ export default function Edit() {
   const converting = convertible && mode === 'loan';
   const k = adding || convertible ? (mode === 'loan' ? 'loan' : 'bill') : (kind ?? 'bill');
   const existing = findExisting(data, kind ?? 'bill', id);
+  const defaultCard = cardParam === undefined ? data.cards[0] : data.cards.find((c) => c.id === cardParam);
   const [v, setV] = useState<Record<string, string>>(() => ({
     ...toForm(kind ?? 'bill', existing, todayISO),
-    ...(charge === '1' ? { cardId: data.cards[0]?.id ?? '', cardSource: data.cards[0]?.name ?? '' } : {}),
+    ...(charge === '1' ? { cardId: defaultCard?.id ?? '', cardSource: defaultCard?.name ?? '' } : {}),
   }));
   const [flags, setFlags] = useState<Record<string, boolean>>(() => ({
     estimate: (existing as Bill | undefined)?.estimate ?? false,

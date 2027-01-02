@@ -1,9 +1,17 @@
-import { firstHistoryMonth, paymentDates, recentlyChecked, checkedSince, type ChecklistRow } from '../../core/paychecks';
+import {
+  activityDate,
+  compareActivity,
+  firstHistoryMonth,
+  paymentDates,
+  recentlyChecked,
+  checkedSince,
+  type ChecklistRow,
+} from '../../core/paychecks';
 import { CheckOff, ActualEntry } from '../../ui/CheckOff';
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { addMonths, addDays, daysInMonth, dayName, fmtDay, fromISO, monthName } from '../../core/dates';
-import { buildForecast, compareSchedule } from '../../core/forecast';
+import { buildForecast } from '../../core/forecast';
 import { useStore } from '../../state/store';
 import { CashForecast } from '../../ui/CashForecast';
 import { Card, H2, Row, Screen, Segmented, T, useWide } from '../../ui/kit';
@@ -33,12 +41,12 @@ export default function Timeline() {
   const canMove = (offset: number) => adjacent(offset) >= earliest + '-01' && adjacent(offset) <= last;
   const checked = recentlyChecked(data, f, mode === 'month' ? undefined : checkedSince(data, f.today));
   const scheduled = new Set(f.events.map((e) => e.key));
-  const visible: ChecklistRow[] = [...f.events, ...checked.filter((e) => !scheduled.has(e.key))].sort(compareSchedule);
+  const visible: ChecklistRow[] = [...f.events, ...checked.filter((e) => !scheduled.has(e.key))].sort(compareActivity);
   const dates = (e: ChecklistRow) => (e.included ? [e.date, e.due, e.paidOn!] : [e.date]);
   const events =
     mode === 'month'
       ? visible.filter((e) => dates(e).includes(selected))
-      : visible.map((e) => (e.overdueFrom ? { ...e, date: e.overdueFrom } : e));
+      : visible.map((e) => ({ ...e, date: activityDate(e) }));
   const first = month + '-01';
   const start = fromISO(first);
   const length = daysInMonth(start.getFullYear(), start.getMonth());

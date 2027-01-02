@@ -7,7 +7,7 @@ import { categoryIcon } from '../../ui/Dropdown';
 import { Icon } from '../../ui/icons';
 import { useState } from 'react';
 import { MonthlyBudget } from '../../ui/MonthlyBudget';
-import { CardBills, CardBudget } from '../../ui/CardBudget';
+import { CreditCards } from '../../ui/CardBudget';
 import { cadenceLabel, ordinal } from '../../core/schedule';
 import { useStore } from '../../state/store';
 import { Btn, Card, H2, Progress, Row, Screen, Segmented, T, useWide } from '../../ui/kit';
@@ -16,7 +16,7 @@ import { C, money } from '../../ui/theme';
 const edit = (kind: string, id?: string) => router.push({ pathname: '/edit', params: id ? { kind, id } : { kind } });
 
 export default function Bills() {
-  const { data, todayISO } = useStore();
+  const { data, todayISO, portfolio } = useStore();
   const wide = useWide();
   const [tab, setTab] = useState('cash');
   const cash = [...data.bills.filter((b) => !b.cardSource), ...data.loans];
@@ -49,25 +49,9 @@ export default function Bills() {
         ]}
       />
       {tab === 'actual' ? (
-        data.actuals?.length ? (
-          <MonthlyBudget />
-        ) : (
-          <T muted>Check off a bill or enter a charge to see your monthly totals.</T>
-        )
+        <MonthlyBudget key={portfolio.active} />
       ) : tab === 'cards' ? (
-        <View style={{ flexDirection: wide ? 'row' : 'column', alignItems: 'stretch', gap: 14 }}>
-          <View style={{ flex: wide ? 1 : undefined, minWidth: 0 }}>
-            <CardBudget />
-          </View>
-          <View style={{ flex: wide ? 1 : undefined, gap: 10, minWidth: 0 }}>
-            <Btn
-              title="Add bill"
-              icon="plus"
-              onPress={() => router.push({ pathname: '/edit', params: { kind: 'bill', charge: '1' } })}
-            />
-            <CardBills />
-          </View>
-        </View>
+        <CreditCards key={portfolio.active} />
       ) : (
         <View style={{ flexDirection: wide ? 'row' : 'column', gap: 16 }}>
           <View style={{ flex: wide ? 1 : undefined, gap: 10, minWidth: 0 }}>
