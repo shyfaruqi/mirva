@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Landscape } from '../ui/Landscape';
 
-import { View, Platform, Share } from 'react-native';
+import { View, Platform, Pressable, Share } from 'react-native';
 import { folderInvitation } from '../core/folderInvite';
 import { backupJson } from '../core/exporter';
 import { rollForward } from '../core/actions';
@@ -13,11 +13,13 @@ import { DriveHouse } from '../ui/DriveHouse';
 import { Household } from '../ui/Household';
 import { useStore } from '../state/store';
 import { useWide, Btn, Card, Field, H2, Row, Screen, T } from '../ui/kit';
-import { money } from '../ui/theme';
+import { Icon } from '../ui/icons';
+import { usePalette, money } from '../ui/theme';
 import { useLocalSearchParams, router } from 'expo-router';
 
 export default function SharePlan() {
   const wide = useWide();
+  const C = usePalette();
   const params = useLocalSearchParams();
   const [copies, setCopies] = useState(params.copies === '1');
   const { data, household, change, todayISO, demo, portfolio } = useStore();
@@ -49,52 +51,70 @@ export default function SharePlan() {
     <Screen maxWidth={1024} back="Back">
       <Landscape title="Share" label="Household" />
       <Household key={portfolio.active + ':' + (household.link?.root ?? 'new')} />
-      <View style={{ gap: 14 }}>
-        <View style={{ gap: 12 }}>
-          <DriveHouse key={household.link?.root ?? 'new'} />
-          {household.link && !household.link.cloud && !demo && (
-            <InviteFolder key={household.link.root} folder={household.link.folder} />
-          )}
+      <DriveHouse key={household.link?.root ?? 'new'} />
+      {household.link && !household.link.cloud && !demo && (
+        <InviteFolder key={household.link.root} folder={household.link.folder} />
+      )}
+      <Card pad={20}>
+        <H2>Your budgets</H2>
+        {portfolio.accounts.map((a, i) => (
+          <Row
+            key={i}
+            label={
+              (a.owner ? a.owner + ' · ' : '') + (a.accountName ?? 'Checking') + (portfolio.active === i ? ' ✓' : '')
+            }
+            sub={household.link?.account === i ? 'Shared' : 'On this device'}
+            onPress={() => {
+              change((p) => ({ ...p, active: i }));
+              router.replace('/');
+            }}
+          />
+        ))}
+        <View
+          style={{ flexDirection: 'row', gap: wide ? 24 : 12, alignItems: 'center', flexWrap: 'wrap', paddingTop: 4 }}
+        >
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/accounts')}
+            style={{ minHeight: 42, justifyContent: 'center' }}
+          >
+            <T size={13} weight="medium" color={C.gold}>
+              Manage accounts
+            </T>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: copies }}
+            onPress={() => {
+              setCopies(!copies);
+              setPreview(undefined);
+              setStatus('');
+            }}
+            style={{ minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 5 }}
+          >
+            <T size={13} weight="medium" color={C.gold}>
+              Import or export a copy
+            </T>
+            <View style={{ transform: [{ rotate: copies ? '180deg' : '0deg' }] }}>
+              <Icon name="down" size={14} color={C.gold} />
+            </View>
+          </Pressable>
         </View>
-        <View style={{ gap: 12 }}>
-          <View style={{ flexDirection: wide ? 'row' : 'column', gap: 14, alignItems: wide ? 'center' : 'stretch' }}>
-            <Card style={wide ? { flex: 1 } : undefined}>
-              <H2>Your budgets</H2>
-              {portfolio.accounts.map((a, i) => (
-                <Row
-                  key={i}
-                  label={
-                    (a.owner ? a.owner + ' · ' : '') +
-                    (a.accountName ?? 'Checking') +
-                    (portfolio.active === i ? ' ✓' : '')
-                  }
-                  sub={household.link?.account === i ? 'Shared' : 'On this device'}
-                  onPress={() => {
-                    change((p) => ({ ...p, active: i }));
-                    router.replace('/');
-                  }}
-                />
-              ))}
-              <Btn title="Manage accounts" kind="secondary" onPress={() => router.push('/accounts')} />
-            </Card>
-            <Btn
-              title={copies ? 'Hide copies' : 'Import or export a copy'}
-              kind="secondary"
-              onPress={() => setCopies(!copies)}
-            />
-          </View>
-          {copies && (
-            <Card>
-              <T muted>
-                Includes the active account’s balances, commitments and full history in plain text. Share only with
-                people you trust. Import a backup or an earlier household revision as a separate copy.
-              </T>
+        {copies && (
+          <View style={{ gap: 12, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 14 }}>
+            <T muted size={13}>
+              Import opens a separate budget. Export saves a readable file with this budget’s balances, bills and
+              history. Copies don’t sync.
+            </T>
+            <View style={{ flexDirection: wide ? 'row' : 'column', gap: 10 }}>
               <Btn
+                style={wide ? { flex: 1 } : undefined}
                 title="Export this plan"
                 kind="secondary"
                 onPress={() => run(() => saveFile('Mirva-' + todayISO + '.json', backupJson(data), 'application/json'))}
               />
               <Btn
+                style={wide ? { flex: 1 } : undefined}
                 title="Import a copy"
                 kind="secondary"
                 onPress={() =>
@@ -105,10 +125,10 @@ export default function SharePlan() {
                   })
                 }
               />
-            </Card>
-          )}
-        </View>
-      </View>
+            </View>
+          </View>
+        )}
+      </Card>
       {!!status && <T>{status}</T>}
       {preview && (
         <Card>
