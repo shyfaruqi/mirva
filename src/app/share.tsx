@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Landscape } from '../ui/Landscape';
-import { nativeSharing } from '../lib/folder';
 
 import { View, Platform, Share } from 'react-native';
 import { folderInvitation } from '../core/folderInvite';
@@ -49,36 +48,46 @@ export default function SharePlan() {
   return (
     <Screen maxWidth={1024} back="Back">
       <Landscape title="Share" label="Household" />
-      <View style={{ flexDirection: wide ? 'row' : 'column', gap: 14 }}>
-        <View style={{ flex: 1, gap: 12 }}>
-          <Household key={portfolio.active + ':' + (household.link?.root ?? 'new')} />
+      <Household key={portfolio.active + ':' + (household.link?.root ?? 'new')} />
+      <View style={{ gap: 14 }}>
+        <View style={{ gap: 12 }}>
           <DriveHouse key={household.link?.root ?? 'new'} />
-          {!nativeSharing && household.link && !household.link.cloud && !demo && (
+          {household.link && !household.link.cloud && !demo && (
             <InviteFolder key={household.link.root} folder={household.link.folder} />
           )}
         </View>
-        <View style={{ flex: 1, gap: 12 }}>
-          <Card>
-            <H2>Your budgets</H2>
-            {portfolio.accounts.map((a, i) => (
-              <Row
-                key={i}
-                label={(a.accountName ?? 'Checking') + (portfolio.active === i ? ' ✓' : '')}
-                sub={household.link?.account === i ? 'Shared' : 'On this device'}
-                onPress={() => {
-                  change((p) => ({ ...p, active: i }));
-                  router.replace('/');
-                }}
-              />
-            ))}
-            <Btn title="Manage accounts" kind="secondary" onPress={() => router.push('/accounts')} />
-          </Card>
-          <Btn title={copies ? 'Hide copies' : 'Import or export a copy'} kind="secondary" onPress={() => setCopies(!copies)} />
+        <View style={{ gap: 12 }}>
+          <View style={{ flexDirection: wide ? 'row' : 'column', gap: 14, alignItems: wide ? 'center' : 'stretch' }}>
+            <Card style={wide ? { flex: 1 } : undefined}>
+              <H2>Your budgets</H2>
+              {portfolio.accounts.map((a, i) => (
+                <Row
+                  key={i}
+                  label={
+                    (a.owner ? a.owner + ' · ' : '') +
+                    (a.accountName ?? 'Checking') +
+                    (portfolio.active === i ? ' ✓' : '')
+                  }
+                  sub={household.link?.account === i ? 'Shared' : 'On this device'}
+                  onPress={() => {
+                    change((p) => ({ ...p, active: i }));
+                    router.replace('/');
+                  }}
+                />
+              ))}
+              <Btn title="Manage accounts" kind="secondary" onPress={() => router.push('/accounts')} />
+            </Card>
+            <Btn
+              title={copies ? 'Hide copies' : 'Import or export a copy'}
+              kind="secondary"
+              onPress={() => setCopies(!copies)}
+            />
+          </View>
           {copies && (
             <Card>
               <T muted>
-                Includes the active account’s balances, commitments and full history in plain text. Share only with people you
-                trust. Import a backup or an earlier household revision as a separate copy.
+                Includes the active account’s balances, commitments and full history in plain text. Share only with
+                people you trust. Import a backup or an earlier household revision as a separate copy.
               </T>
               <Btn
                 title="Export this plan"

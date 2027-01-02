@@ -1,3 +1,4 @@
+import { ShareStatus } from './ShareStatus';
 import { useState } from 'react';
 import { Pressable, Text, View, Platform } from 'react-native';
 import Svg, { Defs, G, Path, Circle, Use, LinearGradient, Stop, Rect } from 'react-native-svg';
@@ -92,18 +93,23 @@ export function Landscape({ title, label, compact = false }: { title: string; la
           <Rect width={wide ? 190 : 405} height={150} fill="url(#fade)" />
         </Svg>
       </View>
-      <T size={11} weight="bold" color="#edc58b" style={{ letterSpacing: 1.4 }}>
-        {label.toUpperCase()}
-      </T>
-      <Text
-        style={{
-          fontFamily: Platform.OS === 'android' ? 'serif' : 'Georgia',
-          color: '#faf6ed',
-          fontSize: wide ? 38 : 28,
-        }}
-      >
-        {title}
-      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <View style={{ flex: 1 }}>
+          <T numberOfLines={1} size={11} weight="bold" color="#edc58b" style={{ letterSpacing: 1.4 }}>
+            {label.toUpperCase()}
+          </T>
+          <Text
+            style={{
+              fontFamily: Platform.OS === 'android' ? 'serif' : 'Georgia',
+              color: '#faf6ed',
+              fontSize: wide ? 38 : 28,
+            }}
+          >
+            {title}
+          </Text>
+        </View>
+        {compact && (!wide || Platform.OS !== 'web') && <ShareStatus compact />}
+      </View>
     </View>
   );
 }

@@ -94,6 +94,7 @@ function createStore() {
     root?: string,
     ref?: DriveRef,
     replace = false,
+    preview?: { heads: string[]; viewer: boolean; plan?: MirvaData },
   ) {
     if (!loaded || demo || busy || failure || running || actual.accounts[actual.active] !== expected)
       throw Error('Wait for changes to save and try again.');
@@ -111,6 +112,8 @@ function createStore() {
       const viewer = !(await selected.canWrite('MirvaAccess-' + fresh() + '.txt'));
       if (viewer && mode === 'create') throw Error('This folder is read-only. Choose a folder you can write to.');
       const tree = await history(selected);
+      if (preview && (!same(preview.heads, tree.heads) || preview.viewer !== viewer))
+        throw Error('The budget or your access changed. Cancel and verify the folder again.');
       if (tree.root !== root || !valid()) throw Error('The folder or plan changed. Choose it again.');
       if (mode === 'reconnect') {
         if (!link || root !== link.root) throw Error('Choose the original household folder.');
@@ -120,11 +123,9 @@ function createStore() {
         await selected.keep();
         if (!valid()) throw Error('Plan changed. Try connecting again.');
         directory = selected;
-        if (link.viewer !== viewer || link.folder !== selected.name) {
-          link = { ...link, viewer, folder: selected.name };
-          change((p) => ({ ...p }), true);
-        }
-        status = '';
+        link = { ...link, viewer, folder: selected.name };
+        change((p) => ({ ...p }), true);
+        checkedAt = status = '';
         return;
       }
       if (link) throw Error('Disconnect the current folder first.');
@@ -138,7 +139,10 @@ function createStore() {
       } else {
         if (!root) throw Error('Wait for the household owner to finish syncing.');
         id = tree.heads[0];
-        const plan = onDevice(await tree.latest());
+        const latest = await tree.latest();
+        if (preview && !same(latest, preview.plan))
+          throw Error('The folder budget changed. Cancel and verify the folder again.');
+        const plan = onDevice(latest);
         next = joinAccount(start, rollForward(plan, date), date, replace);
       }
       if (!valid()) throw Error('Plan changed. Join the saved folder to continue.');
@@ -212,7 +216,7 @@ function createStore() {
       conflictPlan = undefined;
       conflicts = [];
       checkedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      status = 'Folder checked';
+      status = result.again ? 'Changes waiting to sync' : 'Folder checked';
       if (binding.cursor !== result.cursor) {
         link = { ...binding, cursor: result.cursor };
         const updated = rollForward(onDevice(result.plan, local), date);
@@ -244,6 +248,7 @@ function createStore() {
         checkedAt,
         running,
         conflicts,
+        checkAccess: (folder: Selected) => folder.canWrite('MirvaAccess-' + fresh() + '.txt'),
         connectHouse,
         disconnect,
         sync,

@@ -36,3 +36,12 @@ it('starts monthly income on the selected payday and never credits the bank', ()
   expect(f.bankBalance).toBe(0);
   expect(f.safeToUse).toBe(0);
 });
+
+it('keeps a local budget with prior savings or individual amounts when joining', () => {
+  const d = emptyData();
+  d.savings.history.push({ month: '2026-11', total: 200 });
+  expect(joinAccount(single(d), emptyData(), day).accounts).toHaveLength(2);
+  d.savings.history = [];
+  d.dateAmounts = { electric: { amount: 58, budget: 60 } };
+  expect(joinAccount(single(d), emptyData(), day).accounts).toHaveLength(2);
+});

@@ -96,9 +96,9 @@ async function smoke() {
         )
         .toBe(true);
       await page.getByText("Join a shared folder",{exact:true}).click();
-      await expect(page.getByText("Choose folder",{exact:true})).toBeVisible();
+      await expect(page.getByText("Open shared folder",{exact:true})).toBeVisible();
       if (hosted) {
-        await expect(page.getByText(/Use Share folder after setup/)).toBeVisible();
+        await expect(page.getByText("Folder path (optional)",{exact:true})).toBeVisible();
         await expect(page.getByText(/Direct sign-in/i)).toHaveCount(0);
       }
       await page.getByText("Back",{exact:true}).last().click();

@@ -1,3 +1,4 @@
+import { ShareStatus } from '../../ui/ShareStatus';
 import { NativeTabs } from 'expo-router/native-tabs';
 import { Tabs, router } from 'expo-router';
 import { Platform, Pressable, View } from 'react-native';
@@ -22,7 +23,7 @@ type BarProps = {
 
 function TopBar({ state }: BarProps) {
   const C = usePalette();
-  const { portfolio: p, change } = useStore();
+  const { portfolio: p, change, household } = useStore();
   return (
     <View style={{ backgroundColor: C.bg, borderBottomColor: C.line, borderBottomWidth: 1 }}>
       <View
@@ -34,7 +35,7 @@ function TopBar({ state }: BarProps) {
           height: 64,
           flexDirection: 'row',
           alignItems: 'center',
-          gap: 22,
+          gap: 15,
         }}
       >
         <Logo size={32} />
@@ -61,7 +62,8 @@ function TopBar({ state }: BarProps) {
           ) : null;
         })}
         <View style={{ flex: 1 }} />
-        <View style={{ width: 202 }}>
+        <ShareStatus />
+        <View style={{ width: 176 }}>
           <Dropdown
             label="Budget"
             compact
@@ -74,7 +76,12 @@ function TopBar({ state }: BarProps) {
               }
             }}
             options={[
-              ...p.accounts.map((a, i) => ({ value: String(i), label: a.owner || a.accountName || 'Household' })),
+              ...p.accounts.map((a, i) => ({
+                value: String(i),
+                label:
+                  (a.owner || a.accountName || 'Household') +
+                  (p.accounts.length > 1 && household.link?.account === i ? ' · Shared' : ''),
+              })),
               { value: 'manage', label: 'Manage budgets' },
             ]}
           />

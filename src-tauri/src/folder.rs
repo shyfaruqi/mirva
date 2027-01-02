@@ -9,7 +9,7 @@ use std::{
 };
 
 unsafe extern "C" {
-    fn mirva_pick(owner: isize, output: *mut u16, capacity: usize) -> i32;
+    fn mirva_pick(owner: isize, initial: *const u16, output: *mut u16, capacity: usize) -> i32;
     fn mirva_share(owner: isize, path: *const u16) -> i32;
 }
 
@@ -21,7 +21,7 @@ const LIMIT: u64 = 16_000_000;
 fn folder(grant: &str) -> Result<PathBuf, String> {
     let value = unseal(grant).map_err(|_| RESELECT)?;
     let path = PathBuf::from(value.strip_prefix(PREFIX).ok_or(RESELECT)?);
-    if !path.is_absolute() || !path.is_dir() || path.file_name().is_none() {
+    if !path.is_absolute() || path.file_name().is_none() {
         return Err(RESELECT.into());
     }
     Ok(path)
@@ -39,11 +39,21 @@ fn revision(name: &str) -> bool {
 }
 
 #[tauri::command]
-pub fn select_folder(window: tauri::Window) -> Result<Option<Value>, String> {
+pub fn select_folder(window: tauri::Window, initial: Option<String>) -> Result<Option<Value>, String> {
     let owner = window.hwnd().map_err(|_| RESELECT)?.0 as isize;
     let mut buf = vec![0u16; 32768];
     // The dialog is owned by the Mirva window. Only the chosen path may be sealed.
-    let n = unsafe { mirva_pick(owner, buf.as_mut_ptr(), buf.len()) };
+    let hint = initial.unwrap_or_default();
+    let path = Path::new(&hint);
+    if !hint.is_empty() && (hint.contains('\0') || !path.is_absolute() ||
+        !matches!(path.components().next(), Some(std::path::Component::Prefix(p)) if matches!(p.kind(), std::path::Prefix::Disk(_)))) {
+        return Err("Paste a drive path or use Choose folder for a network location.".into());
+    }
+    let start: Vec<_> = hint.encode_utf16().chain([0]).collect();
+    let n = unsafe { mirva_pick(owner, start.as_ptr(), buf.as_mut_ptr(), buf.len()) };
+    if n == -2 {
+        return Err("Cannot open this path. Check that the folder exists and is available on this PC.".into());
+    }
     if n == 0 {
         return Ok(None);
     }
@@ -89,6 +99,7 @@ fn io(dir: &Path, action: &str, name: &str, body: &str) -> Result<Value, String>
     if action == "location" {
         return Ok(json!(dir.to_string_lossy()));
     }
+    if !dir.is_dir() { return Err(RESELECT.into()); }
     let path = dir.join(name);
     match action {
         "list" => {

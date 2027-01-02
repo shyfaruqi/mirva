@@ -126,6 +126,7 @@ export function T({
   size = 14,
   weight = 'regular',
   color,
+  selectable,
   numberOfLines,
 }: {
   children: ReactNode;
@@ -134,11 +135,13 @@ export function T({
   size?: number;
   weight?: keyof typeof F;
   color?: string;
+  selectable?: boolean;
   numberOfLines?: number;
 }) {
   const C = usePalette();
   return (
     <Text
+      selectable={selectable}
       numberOfLines={numberOfLines}
       style={[
         {

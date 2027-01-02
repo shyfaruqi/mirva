@@ -58,7 +58,7 @@ UINT share_id(HMENU menu, IContextMenu *context, bool in_drive = false) {
 }
 }
 
-extern "C" int mirva_pick(HWND owner, wchar_t *output, size_t capacity) {
+extern "C" int mirva_pick(HWND owner, const wchar_t *initial, wchar_t *output, size_t capacity) {
     Apartment com;
     if (FAILED(com.result)) return -1;
     ComPtr<IFileOpenDialog> dialog;
@@ -69,6 +69,12 @@ extern "C" int mirva_pick(HWND owner, wchar_t *output, size_t capacity) {
         FAILED(dialog->SetOptions(flags | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM |
                                   FOS_PATHMUSTEXIST | FOS_DONTADDTORECENT))) return -1;
     dialog->SetTitle(L"Choose a dedicated Mirva household folder");
+    if (initial && *initial) {
+        ComPtr<IShellItem> start;
+        if (FAILED(SHCreateItemFromParsingName(initial, nullptr, IID_PPV_ARGS(&start))) ||
+            FAILED(dialog->SetFolder(start.Get()))) return -2;
+        dialog->SetOkButtonLabel(L"Verify folder");
+    }
     HRESULT hr = dialog->Show(owner);
     if (hr == HRESULT_FROM_WIN32(ERROR_CANCELLED)) return 0;
     ComPtr<IShellItem> item;

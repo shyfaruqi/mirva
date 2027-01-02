@@ -11,6 +11,8 @@ export function needsSetup(d: MirvaData) {
     !d.reviewed &&
     !d.balanceEntered &&
     !d.balance.amount &&
+    !d.savings.history.some((h) => h.total !== 0) &&
+    !Object.keys(d.dateAmounts ?? {}).length &&
     ![
       d.bills,
       d.cards,

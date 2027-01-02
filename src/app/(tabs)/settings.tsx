@@ -252,12 +252,6 @@ export default function Settings() {
                   />
                 ))}
                 <Row
-                  label="Share plan"
-                  sub="Share a folder or import a copy"
-                  onPress={() => go('/share')}
-                  right={chevron}
-                />
-                <Row
                   label="Backup and Excel"
                   sub="Save a backup file and an Excel workbook, or restore"
                   onPress={() => go('/backup')}
