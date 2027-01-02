@@ -7,7 +7,8 @@ import { View } from 'react-native';
 import { history } from '../core/household';
 import { available, folderLocation, nativeSharing, shareFolder, pickHouse, type Selected } from '../lib/folder';
 import { useStore } from '../state/store';
-import { Btn, Card, H2, T, Field } from './kit';
+import { Icon } from './icons';
+import { Btn, Card, H2, T, Field, useWide } from './kit';
 import { usePalette, money } from './theme';
 
 type Preview = {
@@ -21,6 +22,7 @@ type Preview = {
 };
 export function Household() {
   const C = usePalette();
+  const wide = useWide();
   const { household: h, data, portfolio, saving, demo } = useStore();
   const { link, running, status, checkedAt, conflicts } = h;
   const [preview, setPreview] = useState<Preview>();
@@ -69,7 +71,7 @@ export function Household() {
       setWorking(false);
     }
   }
-  async function choose(initial?: string) {
+  async function choose(initial?: string, create = false) {
     const folder = await pickHouse(initial);
     const tree = await history(folder);
     if (link) return h.connectHouse(folder, link.provider, 'reconnect', data, tree.root);
@@ -77,14 +79,15 @@ export function Household() {
     if (!tree.root) {
       if ((await folder.list()).length)
         throw Error('No Mirva budget found. Choose the family folder or an empty folder for a new budget.');
-      if (initial)
-        throw Error('No Mirva budget here yet. Wait for the shared files to appear or choose another folder.');
+      if (!create) throw Error('No Mirva budget here yet. Check the folder or wait for the shared files to sync.');
       if (needsSetup(data))
         throw Error('This folder is empty. Set up a budget first or choose a folder with a Mirva budget.');
       if (!(await h.checkAccess(folder)))
         throw Error('This folder is read only. Choose an empty folder you can write to.');
       setPreview({ ...base, viewer: false, label: data.accountName ?? 'Checking' });
     } else {
+      if (create)
+        throw Error('This folder already has a budget. Use Join a household to open it, or choose an empty folder.');
       const plan = await tree.latest();
       setPreview({
         ...base,
@@ -105,14 +108,99 @@ export function Household() {
   }
   async function connect(mode: 'create' | 'join') {
     if (!preview) return;
-    await h.connectHouse(preview.folder, provider, mode, preview.expected, preview.root, undefined, replace, preview);
+    await h.connectHouse(
+      preview.folder,
+      mode === 'create' ? provider : 'Shared folder',
+      mode,
+      preview.expected,
+      preview.root,
+      undefined,
+      replace,
+      preview,
+    );
     setPath('');
     setReplace(false);
     setPreview(undefined);
   }
+  if (!link && !preview && available && !demo) {
+    const empty = needsSetup(data);
+    const column = wide && !empty ? { flex: 1 } : undefined;
+    const typed = path.trim().replace(/^"|"$/g, '');
+    return (
+      <View style={{ gap: 12 }}>
+        <View style={{ flexDirection: wide ? 'row' : 'column', gap: 14 }}>
+          <Card pad={22} style={[column, { gap: 14 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Icon name="family" color={C.green} />
+              <H2>Join a household</H2>
+            </View>
+            <T>Someone shared a budget with you? Open their Mirva folder on this device.</T>
+            {nativeSharing && (
+              <Field
+                label="Folder path (optional)"
+                value={path}
+                onChangeText={(v) => {
+                  setPath(v);
+                  setMessage('');
+                }}
+                placeholder={'Paste a path from File Explorer'}
+              />
+            )}
+            <T muted size={13}>
+              {empty
+                ? 'You’ll see the household and your access before you join.'
+                : 'Your own budget stays separate unless you choose to replace it.'}
+            </T>
+            <View style={{ flex: wide ? 1 : undefined }} />
+            <Btn
+              title={typed ? 'Verify folder' : 'Open shared folder'}
+              disabled={disabled}
+              onPress={() => void run(() => choose(typed || undefined))}
+            />
+          </Card>
+          {!empty && (
+            <Card pad={22} style={[column, { gap: 14 }]}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Icon name="share" color={C.gold} />
+                <H2>Share my budget</H2>
+              </View>
+              <T>
+                Let your family use your {data.owner || data.accountName || 'current'} budget. Start with an empty
+                folder on your drive.
+              </T>
+              <Dropdown
+                label="Where is the folder?"
+                value={provider}
+                onChange={(v) => setProvider(v as Provider)}
+                options={['OneDrive', 'Google Drive', 'iCloud Drive', 'Dropbox', 'Local folder'].map((value) => ({
+                  value,
+                  label: value,
+                }))}
+              />
+              <T muted size={13}>
+                {nativeSharing && (provider === 'OneDrive' || provider === 'Google Drive')
+                  ? 'After you confirm, use Share folder to invite your family.'
+                  : 'After you confirm, invite your family through your drive app.'}
+              </T>
+              <View style={{ flex: wide ? 1 : undefined }} />
+              <Btn
+                title="Choose empty folder"
+                kind="secondary"
+                disabled={disabled}
+                onPress={() => void run(() => choose(undefined, true))}
+              />
+            </Card>
+          )}
+        </View>
+        {!!message && <T color={C.gold}>{message}</T>}
+      </View>
+    );
+  }
   return (
     <Card>
-      <H2 right={link?.viewer ? 'Read only' : undefined}>{link ? link.provider : 'Shared folder'}</H2>
+      <H2 right={link?.viewer ? 'Read only' : undefined}>
+        {link ? link.provider : preview?.root ? 'Join this household?' : 'Share this budget?'}
+      </H2>
       <View style={{ gap: 12 }}>
         {link ? (
           <>
@@ -213,107 +301,65 @@ export function Household() {
           <T muted>This browser cannot open folders. Use desktop Edge or Chrome, or exchange copies below.</T>
         ) : demo ? (
           <T muted>Exit the demo to connect a folder.</T>
-        ) : !preview ? (
-          <>
-            <Dropdown
-              label="Share with"
-              value={provider}
-              onChange={(v) => setProvider(v as Provider)}
-              options={['OneDrive', 'Google Drive', 'iCloud Drive', 'Dropbox', 'Local folder'].map((value) => ({
-                value,
-                label: value,
-              }))}
-            />
-            <T muted size={13}>
-              Join an existing Mirva folder or choose an empty folder to share this budget. Your local budget stays
-              separate by default.
-            </T>
-            {nativeSharing && (
-              <>
-                <Field
-                  label="Existing folder path"
-                  value={path}
-                  onChangeText={setPath}
-                  placeholder={'C:\\Users\\…\\OneDrive\\Household'}
-                />
-                {!!path.trim() && (
-                  <>
-                    <T muted size={12}>
-                      Confirm the folder in Windows. Mirva checks the budget and tests access with a temporary file.
-                    </T>
-                    <Btn
-                      title="Verify folder"
-                      disabled={disabled}
-                      onPress={() => void run(() => choose(path.trim().replace(/^"|"$/g, '')))}
-                    />
-                  </>
-                )}
-              </>
-            )}
-            <Btn title="Choose folder" disabled={disabled} onPress={() => void run(() => choose())} />
-            <T muted size={12}>
-              {nativeSharing && (provider === 'OneDrive' || provider === 'Google Drive')
-                ? 'Use Share folder after setup to invite family through the installed drive app.'
-                : 'Select a folder available on this device. Manage access in your drive app.'}
-            </T>
-          </>
         ) : (
-          <>
-            <T weight="semibold" color={C.green}>
-              Folder verified · {preview.viewer ? 'Read only' : 'Read and write'}
-            </T>
-            <T selectable>{preview.folder.location || preview.folder.name}</T>
-            <T>{preview.label}</T>
-            {preview.root ? (
-              <>
-                {!needsSetup(data) && (
-                  <Dropdown
-                    label="Current budget"
-                    value={replace ? 'replace' : 'keep'}
-                    onChange={(v) => setReplace(v === 'replace')}
-                    options={[
-                      { value: 'keep', label: 'Keep as a separate account' },
-                      { value: 'replace', label: 'Back up locally and replace' },
-                    ]}
-                  />
-                )}
-                {!needsSetup(data) && (
-                  <T muted>
-                    {replace
-                      ? 'Mirva will save a local backup in Settings → Backups, then replace the current budget on this device.'
-                      : 'Your current budget stays on this device. Switch budgets to view it again.'}{' '}
-                    No local entries will be uploaded or merged.
+          preview && (
+            <>
+              <T weight="semibold" color={C.green}>
+                Folder verified · {preview.viewer ? 'Read only' : 'Read and write'}
+              </T>
+              <T selectable>{preview.folder.location || preview.folder.name}</T>
+              <T>{preview.label}</T>
+              {preview.root ? (
+                <>
+                  {!needsSetup(data) && (
+                    <Dropdown
+                      label="Current budget"
+                      value={replace ? 'replace' : 'keep'}
+                      onChange={(v) => setReplace(v === 'replace')}
+                      options={[
+                        { value: 'keep', label: 'Keep as a separate account' },
+                        { value: 'replace', label: 'Back up locally and replace' },
+                      ]}
+                    />
+                  )}
+                  {!needsSetup(data) && (
+                    <T muted>
+                      {replace
+                        ? 'Mirva will save a local backup in Settings → Backups, then replace the current budget on this device.'
+                        : 'Your current budget stays on this device. Switch budgets to view it again.'}{' '}
+                      No local entries will be uploaded or merged.
+                    </T>
+                  )}
+                  <Btn title="Join household" disabled={disabled} onPress={() => void run(() => connect('join'))} />
+                </>
+              ) : (
+                <>
+                  <T>
+                    This folder is empty. Save your {money(data.balance.amount)} balance, bills, cards and history here?
+                    Anyone with access can read the budget.
                   </T>
-                )}
-                <Btn title="Join household" disabled={disabled} onPress={() => void run(() => connect('join'))} />
-              </>
-            ) : (
-              <>
-                <T>
-                  This folder is empty. Save your {money(data.balance.amount)} balance, bills, cards and history here?
-                  Anyone with access can read the budget.
-                </T>
-                <T muted size={13}>
-                  Joining family? Wait for the budget to sync, then choose the folder again.
-                </T>
-                <Btn
-                  title="Start sharing this account"
-                  disabled={disabled}
-                  onPress={() => void run(() => connect('create'))}
-                />
-              </>
-            )}
-            <Btn
-              title="Cancel"
-              kind="secondary"
-              disabled={working}
-              onPress={() => {
-                setReplace(false);
-                setPreview(undefined);
-                setMessage('');
-              }}
-            />
-          </>
+                  <T muted size={13}>
+                    You control who can open this folder through your drive app.
+                  </T>
+                  <Btn
+                    title="Start sharing this account"
+                    disabled={disabled}
+                    onPress={() => void run(() => connect('create'))}
+                  />
+                </>
+              )}
+              <Btn
+                title="Cancel"
+                kind="secondary"
+                disabled={working}
+                onPress={() => {
+                  setReplace(false);
+                  setPreview(undefined);
+                  setMessage('');
+                }}
+              />
+            </>
+          )
         )}
         {!!message && <T color={C.gold}>{message}</T>}
       </View>

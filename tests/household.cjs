@@ -67,7 +67,7 @@ const fs = require('node:fs'),
     }
     async function join(p) {
       await click(p, 'Share');
-      await click(p, 'Choose folder');
+      await click(p, 'Open shared folder');
       await click(p, 'Join household');
       await btn(p, 'Sync now').waitFor();
       await p.goto(url);
@@ -80,7 +80,7 @@ const fs = require('node:fs'),
     await click(owner,'Save and open Today');
     await owner.getByText(/Local only/).first().waitFor();
     await click(owner, 'Share');
-    await click(owner, 'Choose folder');
+    await click(owner, 'Choose empty folder');
     await click(owner, 'Start sharing this account');
     await btn(owner, 'Sync now').waitFor();
     console.log('created household');
@@ -126,7 +126,7 @@ const fs = require('node:fs'),
     await click(viewer, 'Share');
     await click(viewer, 'Disconnect');
     await click(viewer, 'Stop syncing');
-    await btn(viewer, 'Choose folder').waitFor();
+    await btn(viewer, 'Open shared folder').waitFor();
     console.log('viewer joined and disconnected');
     const desktop = await setup('native');
     await click(desktop,'Continue');
@@ -135,10 +135,10 @@ const fs = require('node:fs'),
     for(let i=0;i<4;i++) await click(desktop,'Continue');
     await click(desktop,'Save and open Today');
     await click(desktop,'Share');
-    await desktop.getByLabel('Existing folder path').fill('C:/OneDrive/Family');
+    await desktop.getByLabel('Folder path (optional)').fill('C:/OneDrive/Family');
     await click(desktop,'Verify folder');
     await desktop.getByText(/No Mirva budget here/).waitFor();
-    await click(desktop,'Choose folder');
+    await click(desktop,'Choose empty folder');
     await click(desktop,'Start sharing this account');
     await btn(desktop,'Share folder').waitFor();
     await desktop.getByText('C:/OneDrive/Family').waitFor();
@@ -149,7 +149,9 @@ const fs = require('node:fs'),
     await expect(btn(desktop,'OneDrive')).toHaveCount(0);
     await click(desktop,'Disconnect');
     await click(desktop,'Stop syncing');
-    await desktop.getByLabel('Existing folder path').fill('C:/OneDrive/Family');
+    await desktop.getByLabel('Folder path (optional)').fill('C:/OneDrive/Family');
+    await click(desktop,'Choose empty folder');
+    await desktop.getByText(/already has a budget/).waitFor();
     await click(desktop,'Verify folder');
     await desktop.getByText(/Folder verified/).waitFor();
     await desktop.getByText(/No local entries will be uploaded/).waitFor();
