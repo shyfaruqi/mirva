@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Alert, Platform, View } from 'react-native';
 import { Dropdown, categoryIcon } from '../ui/Dropdown';
 import { commonCategories } from '../core/budget';
+import { recordDebt } from '../core/cards';
 import { newId, remove, upsert } from '../core/actions';
 import { PasteBills } from '../ui/PasteBills';
 import { DateField } from '../ui/DateField';
@@ -27,7 +28,7 @@ const TITLES: Record<Kind, string> = {
 };
 
 export default function Edit() {
-  const { kind, id, paste } = useLocalSearchParams<{ kind: Kind; id?: string; paste?: string }>();
+  const { kind, id, paste, charge } = useLocalSearchParams<{ charge?: string; kind: Kind; id?: string; paste?: string }>();
   const { data, update, todayISO, forecast } = useStore();
   const wide = useWide();
   const [mode, setMode] = useState<'bill' | 'loan' | 'paste'>(paste ? 'paste' : kind === 'loan' ? 'loan' : 'bill');
@@ -46,7 +47,10 @@ export default function Edit() {
   const converting = convertible && mode === 'loan';
   const k = adding || convertible ? (mode === 'loan' ? 'loan' : 'bill') : (kind ?? 'bill');
   const existing = findExisting(data, kind ?? 'bill', id);
-  const [v, setV] = useState<Record<string, string>>(() => toForm(kind ?? 'bill', existing, todayISO));
+  const [v, setV] = useState<Record<string, string>>(() => ({
+    ...toForm(kind ?? 'bill', existing, todayISO),
+    ...(charge === '1' ? { cardId: data.cards[0]?.id ?? '', cardSource: data.cards[0]?.name ?? '' } : {}),
+  }));
   const [flags, setFlags] = useState<Record<string, boolean>>(() => ({
     estimate: (existing as Bill | undefined)?.estimate ?? false,
     active: (existing as CreditCard | undefined)?.active ?? true,
@@ -143,13 +147,16 @@ export default function Edit() {
             weekend: prev?.weekend ?? 'before',
           } satisfies Income);
         }
-        case 'card':
-          return upsert(d, 'cards', {
+        case 'card': {
+          const current = d.cards.find((c) => c.id === itemId);
+          const actual = Math.max(num('full'), num('statement'));
+          const card = {
+            ...current,
             id: itemId,
             name: v.name || 'Card',
             apr: num('apr'),
             statementBalance: num('statement'),
-            fullBalance: Math.max(num('full'), num('statement')),
+            fullBalance: actual,
             minimum: num('minimum'),
             dueDay: clampDay(num('dueDay')),
             plan: (v.plan as CardPlan) || 'statement',
@@ -157,7 +164,15 @@ export default function Edit() {
             promoApr: flags.promo ? num('promoApr') : undefined,
             promoUntil: flags.promo ? v.promoUntil || todayISO : undefined,
             active: flags.active,
-          } satisfies CreditCard);
+          } satisfies CreditCard;
+          return upsert(
+            d,
+            'cards',
+            current && current.fullBalance !== actual
+              ? { ...card, readings: recordDebt(d, current, actual, todayISO).readings }
+              : card,
+          );
+        }
         case 'loan':
           return saveLoan(d, itemId);
         case 'goal': {

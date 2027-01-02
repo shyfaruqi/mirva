@@ -179,7 +179,7 @@ export function BillDue({ event: e, when }: { event: ChecklistRow; when: string 
           >
             <T
               style={e.included ? { textDecorationLine: 'line-through' } : undefined}
-              size={14}
+              size={data.settings.roomy ? 15 : 13}
               weight="semibold"
               color={cashColor(e.amount)}
             >

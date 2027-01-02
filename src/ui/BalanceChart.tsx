@@ -12,10 +12,14 @@ export function BalanceChart({
   height = 176,
   axes = true,
   baseline,
+  debt = false,
   onSelect,
   selected,
 }: {
-  f: Forecast;
+  f: Pick<Forecast, 'daily' | 'start' | 'floor' | 'lowest'> & {
+    events: Pick<Forecast['events'][number], 'date' | 'label' | 'amount' | 'key' | 'type'>[];
+  };
+  debt?: boolean;
   baseline?: Forecast;
   onSelect?: (date: string) => void;
   selected?: string;
@@ -52,12 +56,14 @@ export function BalanceChart({
     .filter((e) => e.type === 'income')
     .map((e) => pts.findIndex((p) => p.date === e.date))
     .filter((i) => i >= 0);
-  const label = `Projected balance for the next ${pts.length} days. Lowest point ${money(f.lowest.amount)} on ${fmtShort(f.lowest.date)}, safety floor ${money(f.floor)}.`;
+  const label = debt
+    ? 'Projected card debt through ' + fmtShort(pts[pts.length - 1].date)
+    : `Projected balance for the next ${pts.length} days. Lowest point ${money(f.lowest.amount)} on ${fmtShort(f.lowest.date)}, safety floor ${money(f.floor)}.`;
 
   return (
     <View
       onLayout={(e) => setW(e.nativeEvent.layout.width)}
-      accessible={!onSelect}
+      accessible={Platform.OS === 'web' || !onSelect}
       accessibilityRole="image"
       accessibilityLabel={label}
       onPointerMove={
@@ -100,7 +106,9 @@ export function BalanceChart({
               })
             : null}
           <Path d={area} fill={C.gold} fillOpacity={0.1} />
-          <Line x1={pl} x2={w - pr} y1={y(f.floor)} y2={y(f.floor)} stroke={C.red} strokeWidth={1.25} strokeDasharray="4 4" />
+          {!debt && (
+            <Line x1={pl} x2={w - pr} y1={y(f.floor)} y2={y(f.floor)} stroke={C.red} strokeWidth={1.25} strokeDasharray="4 4" />
+          )}
           {baseline && (
             <Path
               d={baseline.daily
@@ -125,11 +133,11 @@ export function BalanceChart({
               <Circle cx={x(hover)} cy={y(hovered.balance)} r={5} fill={C.text} stroke={C.bg} strokeWidth={2} />
             </>
           )}
-          {lowIdx >= 0 ? (
+          {!debt && lowIdx >= 0 ? (
             <Circle cx={x(lowIdx)} cy={y(f.lowest.amount)} r={5} fill={C.gold} stroke={C.bg} strokeWidth={2} />
           ) : null}
           {axes
-            ? [0, Math.floor((pts.length - 1) / 2), pts.length - 1].map((i, k) => (
+            ? (pts.length === 2 ? [0, 1] : [0, Math.floor((pts.length - 1) / 2), pts.length - 1]).map((i, k) => (
                 <SvgText
                   fontFamily="Inter_400Regular"
                   key={`d${i}`}
@@ -137,7 +145,7 @@ export function BalanceChart({
                   y={height - 4}
                   fontSize={11}
                   fill={C.muted}
-                  textAnchor={k === 0 ? 'start' : k === 2 ? 'end' : 'middle'}
+                  textAnchor={k === 0 ? 'start' : i === pts.length - 1 ? 'end' : 'middle'}
                 >
                   {fmtShort(pts[i].date)}
                 </SvgText>
@@ -203,7 +211,7 @@ export function BalanceChart({
               <T style={{ flex: 1 }} numberOfLines={1} size={12}>
                 {e.label}
               </T>
-              <T size={12} color={e.amount > 0 ? C.green : C.gold}>
+              <T size={12} color={debt ? (e.amount > 0 ? C.debit : C.green) : e.amount > 0 ? C.green : C.gold}>
                 {money(e.amount, { sign: true })}
               </T>
             </View>

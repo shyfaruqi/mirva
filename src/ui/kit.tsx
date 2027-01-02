@@ -170,7 +170,7 @@ export function Row({
         <T
           muted={struck}
           style={struck ? { textDecorationLine: 'line-through' } : undefined}
-          size={compact ? 14 : 15}
+          size={compact ? 13 : 15}
           weight="medium"
         >
           {label}
@@ -182,7 +182,7 @@ export function Row({
         ) : null}
       </View>
       {amount ? (
-        <T size={compact ? 14 : 15} weight="semibold" color={amountColor}>
+        <T size={compact ? 13 : 15} weight="semibold" color={amountColor}>
           {amount}
         </T>
       ) : null}

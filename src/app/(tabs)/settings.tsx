@@ -9,7 +9,7 @@ import { router } from 'expo-router';
 import { Alert, Platform, Pressable, View } from 'react-native';
 import { type Settings as S } from '../../core/types';
 import { useStore } from '../../state/store';
-import { useWide, Btn, Field, Card, H2, Row, Screen, Segmented, T, Toggle } from '../../ui/kit';
+import { useWide, Btn, Field, Card, H2, Row, Screen, T, Toggle } from '../../ui/kit';
 import { Icon } from '../../ui/icons';
 import { parseMoney, C, money } from '../../ui/theme';
 
@@ -136,25 +136,6 @@ export default function Settings() {
                 <Help label="When will I see a warning?">
                   Today will flag a projected balance below this amount. It must be at least your minimum.
                 </Help>
-                <T muted size={13} style={{ marginBottom: 8 }}>
-                  Group the forecast by
-                </T>
-                <Segmented
-                  label="Group the timeline by"
-                  value={s.groupBy}
-                  onChange={(v) => set({ groupBy: v })}
-                  options={[
-                    { value: 'paycheck', label: 'Paycheck' },
-                    { value: 'half', label: 'Half-month' },
-                    { value: 'month', label: 'Month' },
-                  ]}
-                />
-                <View style={{ height: 8 }} />
-                <Row
-                  label="Split the month on"
-                  sub="First half ends on this day"
-                  right={<Stepper value={s.splitDay} min={10} max={20} suffix="th" onChange={(v) => set({ splitDay: v })} />}
-                />
                 <Row
                   label="Keep checked items"
                   sub="Days to look back on Today"

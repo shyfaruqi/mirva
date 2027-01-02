@@ -1,28 +1,27 @@
 import { firstHistoryMonth, paymentDates, recentlyChecked, checkedSince, type ChecklistRow } from '../../core/paychecks';
 import { CheckOff, ActualEntry } from '../../ui/CheckOff';
 import { useMemo, useState } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { addMonths, addDays, daysInMonth, dayName, fmtDay, fromISO, monthName } from '../../core/dates';
-import { buildForecast, compareSchedule, type Period } from '../../core/forecast';
+import { buildForecast, compareSchedule } from '../../core/forecast';
 import { useStore } from '../../state/store';
-import { BalanceChart, ChartLegend } from '../../ui/BalanceChart';
-import { Card, Chip, H2, Row, Pill, Screen, Segmented, T, useWide } from '../../ui/kit';
+import { CashForecast } from '../../ui/CashForecast';
+import { Card, H2, Row, Screen, Segmented, T, useWide } from '../../ui/kit';
 import { C, cashColor, money } from '../../ui/theme';
 
 export default function Timeline() {
-  const { forecast: base, data, update, viewOnly } = useStore();
+  const { forecast: base, data, viewOnly } = useStore();
 
   const wide = useWide();
   const [mode, setMode] = useState<'period' | 'month' | 'list'>('month');
   // Calendar navigation always covers at least the current and next full month.
   const f = useMemo(
     () =>
-      mode === 'month' && data.settings.horizonDays < 62
-        ? buildForecast({ ...data, settings: { ...data.settings, horizonDays: 62 } }, base.today)
+      mode === 'month' && data.settings.horizonDays < 90
+        ? buildForecast({ ...data, settings: { ...data.settings, horizonDays: 90 } }, base.today)
         : base,
     [data, base, mode],
   );
-  const max = Math.max(1, ...f.periods.map((p) => Math.max(p.moneyIn, p.moneyOut)));
   const [editing, setEditing] = useState('');
   const [choice, setSelected] = useState(f.today);
   const earliest = firstHistoryMonth(data, f.today);
@@ -176,206 +175,132 @@ export default function Timeline() {
           { value: 'period', label: 'Forecast' },
         ]}
       />
-      {mode === 'period' && (
-        <Card pad={14}>
-          <H2>{`Balance, next ${data.settings.horizonDays} days`}</H2>
-          <T muted size={13}>
-            {Platform.OS === 'web' ? 'Hover for details or click to select a day.' : 'Tap the graph to inspect a day.'} Same-day
-            income is counted before bills.
-          </T>
-          <View style={{ marginTop: 10 }}>
-            <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-              {[30, 60, 90, 120].map((n) => (
-                <Pill
-                  key={n}
-                  title={n + 'd'}
-                  on={data.settings.horizonDays === n}
-                  onPress={() => {
-                    setSelected(f.today);
-                    update((d) => ({ ...d, settings: { ...d.settings, horizonDays: n } }));
-                  }}
-                />
-              ))}
-            </View>
-            <BalanceChart
-              f={f}
-              selected={selected}
-              onSelect={(date) => {
-                setSelected(date);
-                setMode('month');
-              }}
-            />
-          </View>
-          <ChartLegend f={f} />
-        </Card>
-      )}
-      {mode === 'period' && (
-        <>
-          <Segmented
-            label="Group the timeline by"
-            value={data.settings.groupBy}
-            onChange={(v) => update((d) => ({ ...d, settings: { ...d.settings, groupBy: v } }))}
-            options={[
-              { value: 'paycheck', label: 'Paycheck' },
-              { value: 'half', label: 'Half-month' },
-              { value: 'month', label: 'Month' },
-            ]}
-          />
-          {f.periods.map((p) => (
-            <PeriodCard key={p.start + p.label} p={p} max={max} />
-          ))}
-        </>
-      )}
-      <View style={{ flexDirection: wide && mode === 'month' ? 'row' : 'column', gap: 14, alignItems: 'stretch' }}>
-        {mode === 'month' && <View style={wide ? { flex: 1.5 } : undefined}>{calendar}</View>}
-        <View style={wide && mode === 'month' ? { flex: 1 } : undefined}>
-          <Card pad={14}>
-            <H2>{mode === 'month' ? fmtDay(selected) : 'Recent and upcoming'}</H2>
-            {mode === 'month' && day && (
-              <View style={{ marginVertical: 10 }}>
-                <T muted size={13}>
-                  Projected end of day
-                </T>
-                <T weight="bold" size={26} color={day.balance < f.floor ? C.red : C.text}>
-                  {money(day.balance)}
-                </T>
-                <T muted size={13}>
-                  Low {money(day.low)} · Buffer {money(f.floor)}
-                </T>
-              </View>
-            )}
-            {events.length === 0 ? (
-              <T muted>
-                {mode === 'month'
-                  ? day
-                    ? 'No payments or income scheduled for this day.'
-                    : 'No checked items for this day.'
-                  : 'Nothing scheduled yet. Add bills or income to get started.'}
-              </T>
-            ) : (
-              <T muted size={12}>
-                Checked items are already included in your balance.
-              </T>
-            )}
-            {events.map((e, i) => {
-              const m = fromISO(e.date).getMonth();
-              const header =
-                mode !== 'month' && (i === 0 || m !== fromISO(events[i - 1].date).getMonth()) ? (
-                  <T key={`m${e.key}`} muted size={13} weight="semibold" style={{ letterSpacing: 0.8, paddingTop: i ? 14 : 0 }}>
-                    {monthName(m).toUpperCase()}
+      {mode === 'period' ? (
+        <CashForecast
+          onSelect={(date) => {
+            setSelected(date);
+            setMode('month');
+          }}
+        />
+      ) : (
+        <View style={{ flexDirection: wide && mode === 'month' ? 'row' : 'column', gap: 14, alignItems: 'stretch' }}>
+          {mode === 'month' && <View style={wide ? { flex: 1.5 } : undefined}>{calendar}</View>}
+          <View style={wide && mode === 'month' ? { flex: 1 } : undefined}>
+            <Card pad={14}>
+              <H2>{mode === 'month' ? fmtDay(selected) : 'Recent and upcoming'}</H2>
+              {mode === 'month' && day && (
+                <View style={{ marginVertical: 10 }}>
+                  <T muted size={13}>
+                    Projected end of day
                   </T>
-                ) : null;
-
-              const low = !e.included && e.date === f.lowest.date && e.balanceAfter === f.lowest.amount;
-              return (
-                <View key={e.key}>
-                  {header}
-                  <View
-                    style={
-                      low
-                        ? {
-                            borderWidth: 1,
-                            borderColor: C.gold,
-                            borderRadius: 10,
-                            paddingHorizontal: 8,
-                            marginHorizontal: -8,
-                            backgroundColor: C.goldSoft,
-                          }
-                        : undefined
-                    }
-                  >
-                    <Row
-                      struck={e.included}
-                      label={e.label}
-                      sub={
-                        e.included
-                          ? paymentDates(e)
-                          : `${low ? 'Lowest point · ' : ''}${e.sub}${e.estimate ? ' · estimate' : ''}`
-                      }
-                      left={
-                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                          <CheckOff event={e} />
-                          <View style={{ width: 40, alignItems: 'center' }}>
-                            <T muted size={11}>
-                              {dayName(mode === 'month' ? selected : e.date).toUpperCase()}
-                            </T>
-                            <T weight="semibold" size={16}>
-                              {String(fromISO(mode === 'month' ? selected : e.date).getDate())}
-                            </T>
-                          </View>
-                        </View>
-                      }
-                      right={
-                        <Pressable
-                          disabled={viewOnly || e.included || e.amount === 0}
-                          onPress={() => setEditing(e.key === editing ? '' : e.key)}
-                          accessibilityLabel={'Change payment for ' + e.label}
-                          style={{ alignItems: 'flex-end' }}
-                        >
-                          <T
-                            weight="semibold"
-                            color={cashColor(e.amount)}
-                            style={e.included ? { textDecorationLine: 'line-through' } : undefined}
-                          >
-                            {money(e.amount, { sign: true })}
-                          </T>
-                          <T muted size={12}>
-                            {e.included ? '' : money(e.balanceAfter)}
-                          </T>
-                        </Pressable>
-                      }
-                      last={i === events.length - 1}
-                      accessibilityLabel={`${fmtDay(mode === 'month' ? selected : e.date)}, ${e.included ? paymentDates(e) + ', ' : ''}${e.label}, ${money(e.amount, { sign: true })}${e.included ? '' : ', balance after ' + money(e.balanceAfter)}`}
-                    />
-                    {!e.included && editing === e.key && <ActualEntry event={e} close={() => setEditing('')} />}
-                  </View>
+                  <T weight="bold" size={26} color={day.balance < f.floor ? C.red : C.text}>
+                    {money(day.balance)}
+                  </T>
+                  <T muted size={13}>
+                    Low {money(day.low)} · Buffer {money(f.floor)}
+                  </T>
                 </View>
-              );
-            })}
-          </Card>
+              )}
+              {events.length === 0 ? (
+                <T muted>
+                  {mode === 'month'
+                    ? day
+                      ? 'No payments or income scheduled for this day.'
+                      : 'No checked items for this day.'
+                    : 'Nothing scheduled yet. Add bills or income to get started.'}
+                </T>
+              ) : (
+                <T muted size={12}>
+                  Checked items are already included in your balance.
+                </T>
+              )}
+              {events.map((e, i) => {
+                const m = fromISO(e.date).getMonth();
+                const header =
+                  mode !== 'month' && (i === 0 || m !== fromISO(events[i - 1].date).getMonth()) ? (
+                    <T
+                      key={`m${e.key}`}
+                      muted
+                      size={13}
+                      weight="semibold"
+                      style={{ letterSpacing: 0.8, paddingTop: i ? 14 : 0 }}
+                    >
+                      {monthName(m).toUpperCase()}
+                    </T>
+                  ) : null;
+
+                const low = !e.included && e.date === f.lowest.date && e.balanceAfter === f.lowest.amount;
+                return (
+                  <View key={e.key}>
+                    {header}
+                    <View
+                      style={
+                        low
+                          ? {
+                              borderWidth: 1,
+                              borderColor: C.gold,
+                              borderRadius: 10,
+                              paddingHorizontal: 8,
+                              marginHorizontal: -8,
+                              backgroundColor: C.goldSoft,
+                            }
+                          : undefined
+                      }
+                    >
+                      <Row
+                        compact={!data.settings.roomy}
+                        struck={e.included}
+                        label={e.label}
+                        sub={
+                          e.included
+                            ? paymentDates(e)
+                            : `${low ? 'Lowest point · ' : ''}${e.sub}${e.estimate ? ' · estimate' : ''}`
+                        }
+                        left={
+                          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            <CheckOff event={e} />
+                            <View style={{ width: 40, alignItems: 'center' }}>
+                              <T muted size={11}>
+                                {dayName(mode === 'month' ? selected : e.date).toUpperCase()}
+                              </T>
+                              <T weight="semibold" size={14}>
+                                {String(fromISO(mode === 'month' ? selected : e.date).getDate())}
+                              </T>
+                            </View>
+                          </View>
+                        }
+                        right={
+                          <Pressable
+                            disabled={viewOnly || e.included || e.amount === 0}
+                            onPress={() => setEditing(e.key === editing ? '' : e.key)}
+                            accessibilityLabel={'Change payment for ' + e.label}
+                            style={{ alignItems: 'flex-end' }}
+                          >
+                            <T
+                              weight="semibold"
+                              size={13}
+                              color={cashColor(e.amount)}
+                              style={e.included ? { textDecorationLine: 'line-through' } : undefined}
+                            >
+                              {money(e.amount, { sign: true })}
+                            </T>
+                            <T muted size={12}>
+                              {e.included ? '' : money(e.balanceAfter)}
+                            </T>
+                          </Pressable>
+                        }
+                        last={i === events.length - 1}
+                        accessibilityLabel={`${fmtDay(mode === 'month' ? selected : e.date)}, ${e.included ? paymentDates(e) + ', ' : ''}${e.label}, ${money(e.amount, { sign: true })}${e.included ? '' : ', balance after ' + money(e.balanceAfter)}`}
+                      />
+                      {!e.included && editing === e.key && <ActualEntry event={e} close={() => setEditing('')} />}
+                    </View>
+                  </View>
+                );
+              })}
+            </Card>
+          </View>
         </View>
-      </View>
+      )}
     </Screen>
-  );
-}
-
-function PeriodCard({ p, max }: { p: Period; max: number }) {
-  return (
-    <Card pad={14}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-          <T weight="semibold" size={14}>
-            {p.label}
-          </T>
-          {p.isCurrent ? <Chip text="Now" gold /> : null}
-        </View>
-        <T
-          muted
-          size={12}
-        >{`${p.paychecks} paycheck${p.paychecks === 1 ? '' : 's'}, ${p.payments} payment${p.payments === 1 ? '' : 's'}`}</T>
-      </View>
-      <Bar label="In" value={p.moneyIn} max={max} color={C.green} text={money(p.moneyIn, { sign: true })} />
-      <Bar label="Out" value={p.moneyOut} max={max} color={C.debit} text={money(-p.moneyOut)} />
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
-        <T muted size={12}>{`Starts ${money(p.startBalance)}`}</T>
-        <T size={12} weight="semibold">{`Ends with ${money(p.endBalance)}`}</T>
-      </View>
-    </Card>
-  );
-}
-
-function Bar({ label, value, max, color, text }: { label: string; value: number; max: number; color: string; text: string }) {
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 }}>
-      <T muted size={12} style={{ width: 28 }}>
-        {label}
-      </T>
-      <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: C.line }}>
-        <View style={{ height: 6, borderRadius: 3, backgroundColor: color, width: `${Math.max(2, (value / max) * 100)}%` }} />
-      </View>
-      <T size={12} weight="semibold" color={color} style={{ width: 72, textAlign: 'right' }}>
-        {text}
-      </T>
-    </View>
   );
 }

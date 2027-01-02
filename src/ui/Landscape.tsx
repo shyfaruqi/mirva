@@ -3,7 +3,7 @@ import { Pressable, Text, View, Platform } from 'react-native';
 import Svg, { Defs, G, Path, Circle, Use, LinearGradient, Stop, Rect } from 'react-native-svg';
 import { T, useWide } from './kit';
 import { C } from './theme';
-export function Landscape({ title, label }: { title: string; label: string }) {
+export function Landscape({ title, label, compact = false }: { title: string; label: string; compact?: boolean }) {
   const wide = useWide();
   return (
     <View
@@ -11,13 +11,27 @@ export function Landscape({ title, label }: { title: string; label: string }) {
         overflow: 'hidden',
         borderRadius: 16,
         backgroundColor: '#223331',
-        minHeight: wide ? 126 : 98,
+        minHeight: compact ? 90 : wide ? 126 : 98,
         justifyContent: 'center',
-        padding: wide ? 26 : 16,
+        padding: compact ? 14 : wide ? 26 : 16,
       }}
     >
-      <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, right: 0, width: '62%' }}>
-        <Svg width="100%" height="100%" viewBox="0 0 590 150" preserveAspectRatio="xMaxYMax slice">
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          top: 0,
+          bottom: 0,
+          right: compact && wide ? '27%' : 0,
+          width: compact && wide ? '45%' : '62%',
+        }}
+      >
+        <Svg
+          width="100%"
+          height="100%"
+          viewBox="0 0 590 150"
+          preserveAspectRatio={compact && wide ? 'xMaxYMid meet' : 'xMaxYMax slice'}
+        >
           <Defs>
             <G id="mrv-tree">
               <Path d="M0 0L-6 15 -3 14 -9 25 -5 24 -12 36 -7 34 -14 47 14 47 7 34 12 36 5 24 9 25 3 14 6 15Z" />
@@ -87,7 +101,7 @@ export function Help({ label, children }: { label: string; children: string }) {
     [open, setOpen] = useState(false);
   const shown = hover || focus || open;
   return (
-    <View>
+    <View style={{ zIndex: shown ? 20 : 0 }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={'About ' + label}
@@ -117,9 +131,25 @@ export function Help({ label, children }: { label: string; children: string }) {
         </T>
       </Pressable>
       {shown && (
-        <T size={13} muted>
-          {children}
-        </T>
+        <View
+          testID="info-tooltip"
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            bottom: 36,
+            left: 0,
+            right: 0,
+            maxWidth: 320,
+            padding: 12,
+            backgroundColor: C.bg,
+            borderRadius: 10,
+            borderWidth: 1,
+            borderColor: C.line,
+            elevation: 8,
+          }}
+        >
+          <T size={13}>{children}</T>
+        </View>
       )}
     </View>
   );

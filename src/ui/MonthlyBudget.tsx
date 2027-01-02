@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
+import { reviseCharge } from '../core/cards';
 import { correctBill, monthlyActuals, withActual, type Actual } from '../core/budget';
 import { addMonths, fmtMonthYear, fmtShort } from '../core/dates';
 import { total, validMoney } from '../core/money';
@@ -7,14 +8,28 @@ import { useStore } from '../state/store';
 import { Btn, Card, Field, H2, Pill, Row, T } from './kit';
 import { C, money, parseMoney } from './theme';
 
-export function ActualField({ item, cardId }: { item: Actual; cardId?: string }) {
+export function ActualField({
+  item,
+  cardId,
+  inline = false,
+  close,
+}: {
+  item: Actual;
+  cardId?: string;
+  inline?: boolean;
+  close?: () => void;
+}) {
   const { update, data } = useStore();
   const bill = item.key.startsWith('bill:');
   const last = bill
     ? data.payments.filter((p) => 'bill:' + p.targetId + ':' + p.dueDate === item.key && p.targetType === 'bill').at(-1)
     : undefined;
   const minimum = last ? total([item.amount, -last.amount]) : 0;
-  const [value, setValue] = useState<string>();
+  const [value, setValue] = useState<string | undefined>(inline ? String(item.amount) : undefined);
+  const done = () => {
+    setValue(undefined);
+    if (inline) close?.();
+  };
   if (value === undefined)
     return (
       <Pill
@@ -27,6 +42,7 @@ export function ActualField({ item, cardId }: { item: Actual; cardId?: string })
     <View style={{ gap: 8 }}>
       <Field
         label="Actual amount"
+        currency="positive"
         keyboard="decimal-pad"
         value={value}
         onChangeText={setValue}
@@ -47,16 +63,18 @@ export function ActualField({ item, cardId }: { item: Actual; cardId?: string })
             update((d, t) => {
               if (bill) return correctBill(d, item, amount);
               const next = withActual(d, { ...item, amount });
-              if (cardId && item.date < t)
+              if (cardId)
                 next.cards = d.cards.map((c) =>
-                  c.id === cardId ? { ...c, fullBalance: Math.max(0, total([c.fullBalance, -item.amount, amount])) } : c,
+                  c.id === cardId && (item.date < t || item.date <= (c.readings?.at(-1)?.date ?? ''))
+                    ? reviseCharge(c, item.date, total([amount, -item.amount]))
+                    : c,
                 );
               return next;
             });
-            setValue(undefined);
+            done();
           }}
         />
-        <Pill title="Cancel" onPress={() => setValue(undefined)} />
+        <Pill title="Cancel" onPress={done} />
       </View>
     </View>
   );

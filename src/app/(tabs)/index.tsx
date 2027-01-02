@@ -3,19 +3,17 @@ import { Pressable, View } from 'react-native';
 import { addDays, addMonths, fmtMonthYear, daysBetween, toISO, fmtDay, fmtLong, fmtShort } from '../../core/dates';
 import { useState } from 'react';
 import { BalanceEditor } from '../../ui/BalanceEditor';
-import { MonthlyBudget } from '../../ui/MonthlyBudget';
-import { CardBudget } from '../../ui/CardBudget';
 import { BillDue } from '../../ui/CheckOff';
 import { balanceChecklist, paymentDates, firstHistoryMonth, checkedSince } from '../../core/paychecks';
 import { linkedCard } from '../../core/cards';
 
 import { total } from '../../core/money';
 import { useStore } from '../../state/store';
-import { BalanceChart, ChartLegend } from '../../ui/BalanceChart';
+import { CashForecast } from '../../ui/CashForecast';
 import { Setup } from '../../ui/Setup';
 import { needsSetup } from '../../core/accounts';
 import { Landscape, Help } from '../../ui/Landscape';
-import { Icon } from '../../ui/icons';
+
 import { Btn, Card, H2, IconBtn, Note, Row, Screen, T, useWide } from '../../ui/kit';
 import { C, money } from '../../ui/theme';
 
@@ -71,9 +69,16 @@ export default function Today() {
   );
   if (!viewOnly && needsSetup(data)) return <Setup key={portfolio.active} />;
   const header = (
-    <>
-      <Landscape title="Today" label={fmtLong(todayISO)} />
-      <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'flex-end' }}>
+    <View style={{ gap: 8 }}>
+      <Landscape compact title="Today" label={fmtLong(todayISO)} />
+      <View
+        style={{
+          flexDirection: 'row',
+          gap: 8,
+          justifyContent: 'flex-end',
+          ...(wide ? { position: 'absolute' as const, top: 19, right: 18 } : {}),
+        }}
+      >
         {!viewOnly &&
           data.settings.paysBills !== false &&
           (wide ? (
@@ -83,12 +88,12 @@ export default function Today() {
           ))}
         <Btn kind="secondary" title="Share" icon="share" onPress={share} />
       </View>
-    </>
+    </View>
   );
   const asOf = new Date(data.balance.asOf);
   const updated = `${asOf.toDateString() === new Date().toDateString() ? 'today' : fmtShort(todayFromDate(asOf))} at ${asOf.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
   const safeCard = (
-    <Card pad={wide ? 22 : 0} style={wide ? undefined : { backgroundColor: 'transparent', borderWidth: 0 }}>
+    <Card pad={wide ? 16 : 0} style={wide ? undefined : { backgroundColor: 'transparent', borderWidth: 0 }}>
       <Pressable accessibilityRole="button" onPress={() => router.push('/accounts')}>
         <T color={C.gold} weight="semibold">
           {(data.accountName ?? 'Checking') + '  ⌄'}
@@ -99,9 +104,9 @@ export default function Today() {
         is projected only.
       </Help>
       <T
-        size={wide ? 64 : 56}
+        size={wide ? 52 : 48}
         weight="bold"
-        style={{ letterSpacing: -1.5, lineHeight: wide ? 70 : 64 }}
+        style={{ letterSpacing: -1.5, lineHeight: wide ? 58 : 54 }}
         color={f.shortfall ? C.red : C.text}
       >
         {money(f.safeToUse)}
@@ -163,8 +168,6 @@ export default function Today() {
           onPress={share}
         />
       )}
-      {stale && <T color={C.gold}>Refresh your balance to confirm expected activity.</T>}
-      {incomplete && <T color={C.gold}>Some card charges aren’t included yet. Choose their cards in Bills.</T>}
       {!viewOnly && (editor ?? <Btn title="Update balance" onPress={() => setEditing(true)} style={{ marginTop: 12 }} />)}
     </Card>
   );
@@ -250,33 +253,7 @@ export default function Today() {
     </Card>
   );
 
-  const ahead = (
-    <Pressable
-      onPress={() => router.push('/timeline')}
-      accessibilityRole="link"
-      accessibilityLabel={`Next ${horizon} days. Lowest point ${money(f.lowest.amount)} on ${fmtShort(f.lowest.date)}. Open timeline.`}
-    >
-      <Card pad={14}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Icon name={f.shortfall ? 'alert' : 'check'} size={18} color={f.shortfall ? C.red : C.green} stroke={2.2} />
-            <T weight="medium">{f.shortfall ? 'Shortfall ahead' : horizon + '-day forecast'}</T>
-          </View>
-          <T muted size={13}>
-            Open calendar →
-          </T>
-        </View>
-        <View style={{ marginTop: 8 }}>
-          <BalanceChart f={f} height={wide ? 220 : 142} axes />
-          <ChartLegend f={f} />
-          <T muted size={12}>
-            The forecast includes scheduled pay. Only you update the bank balance.
-          </T>
-        </View>
-      </Card>
-    </Pressable>
-  );
-
+  const ahead = <CashForecast />;
   if (data.settings.paysBills === false && !count)
     return (
       <Screen>
@@ -306,27 +283,9 @@ export default function Today() {
           <View style={{ width: '40%', minWidth: 315, gap: 16 }}>
             {safeCard}
             {attention}
-            <CardBudget compact />
-            <MonthlyBudget />
-          </View>
-          <View style={{ flex: 1, gap: 16, minWidth: 0 }}>
-            {keepCard}
             {ahead}
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-              {f.periods.slice(0, 3).map((p) => (
-                <Card key={p.start} pad={14} style={{ flex: 1, minWidth: 160 }}>
-                  <T weight="semibold" size={14}>
-                    {p.label}
-                  </T>
-                  <Line label="In" value={money(p.moneyIn, { sign: true })} color={C.green} />
-                  <Line label="Out" value={money(-p.moneyOut)} />
-                  <View style={{ borderTopWidth: 1, borderTopColor: C.line, marginTop: 8, paddingTop: 6 }}>
-                    <Line label="Ends with" value={money(p.endBalance)} />
-                  </View>
-                </Card>
-              ))}
-            </View>
           </View>
+          <View style={{ flex: 1, gap: 16, minWidth: 0 }}>{keepCard}</View>
         </View>
       </Screen>
     );
@@ -340,8 +299,6 @@ export default function Today() {
       {safeCard}
       {attention}
       {keepCard}
-      <MonthlyBudget />
-      <CardBudget compact />
       {ahead}
     </Screen>
   );

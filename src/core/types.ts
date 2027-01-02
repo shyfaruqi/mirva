@@ -49,6 +49,7 @@ export interface Bill {
 export type CardPlan = 'minimum' | 'statement' | 'full' | 'custom';
 
 export interface CreditCard {
+  readings?: { lastPayment?: string; date: ISODate; expected: number; actual: number }[];
   id: string;
   name: string;
   apr: number; // percent, e.g. 24.99

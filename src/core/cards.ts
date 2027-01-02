@@ -43,6 +43,53 @@ export function chargesFor(data: MirvaData, card: CreditCard, from: string, to: 
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
+// An entered ending balance covers charges through the reading date.
+export function pendingCharges(data: MirvaData, card: CreditCard, from: string, to: string) {
+  const through = card.readings?.at(-1)?.date;
+  return chargesFor(data, card, through && through >= from ? addDays(through, 1) : from, to);
+}
+
+export function expectedDebt(data: MirvaData, card: CreditCard, day: string) {
+  // rollForward already applied previous days and confirmed payments changed fullBalance.
+  return total([card.fullBalance, ...pendingCharges(data, card, day, day).map((x) => x.amount)]);
+}
+export function recordDebt(data: MirvaData, card: CreditCard, actual: number, date: string): CreditCard {
+  const readings = card.readings ?? [];
+  const last = readings.at(-1);
+  if (!Number.isFinite(actual) || actual < 0 || actual >= 1e10 || (last && last.date > date)) return card;
+  const lastPayment = data.payments.filter((p) => p.targetType === 'card' && p.targetId === card.id).at(-1)?.id;
+  const same = last?.date === date;
+  const expected = expectedDebt(data, card, date);
+  // Preserve today's original comparison when correcting the same entry.
+  const baseline = same ? total([expected, last.expected, -last.actual]) : expected;
+  return {
+    ...card,
+    fullBalance: actual,
+    statementBalance: Math.min(card.statementBalance, actual),
+    readings: [...(same ? readings.slice(0, -1) : readings), { date, lastPayment, expected: Math.max(0, baseline), actual }],
+  };
+}
+// Keep the bank's reported balance fixed when correcting a previously included charge.
+export function reviseCharge(card: CreditCard, date: string, delta: number): CreditCard {
+  const included = card.readings?.find((r) => r.date >= date);
+  if (!included) return { ...card, fullBalance: Math.max(0, total([card.fullBalance, delta])) };
+  return {
+    ...card,
+    readings: card.readings?.map((r) => (r === included ? { ...r, expected: Math.max(0, total([r.expected, delta])) } : r)),
+  };
+}
+export function debtHistory(card: CreditCard) {
+  const months = new Map<string, { date: string; actual: number; difference: number }>();
+  for (const r of card.readings ?? []) {
+    const month = r.date.slice(0, 7);
+    months.set(month, {
+      date: r.date,
+      actual: r.actual,
+      difference: total([months.get(month)?.difference ?? 0, r.actual, -r.expected]),
+    });
+  }
+  return [...months.values()].reverse();
+}
 export function outstandingCards(data: MirvaData, id: string, before: string) {
   return total(
     (data.obligations ?? [])
@@ -63,7 +110,7 @@ export function outstandingCards(data: MirvaData, id: string, before: string) {
 // Balances already reflect payments sent. Frozen due amounts are gross, so
 // subtract only their unpaid portion when modeling the next statement.
 export function projectCard(data: MirvaData, card: CreditCard, from: string, to: string) {
-  const charges = chargesFor(data, card, from, to);
+  const charges = pendingCharges(data, card, from, to);
   let balance = Math.max(0, total([card.fullBalance, -outstandingCards(data, card.id, from)])),
     statement = Math.min(card.statementBalance, balance),
     interest = 0,
@@ -90,12 +137,34 @@ export function projectCard(data: MirvaData, card: CreditCard, from: string, to:
     interest = total([interest, cost]);
     balance = total([balance, -remaining, cost]);
     statement = balance;
-    return { due, amount, estimate: i > 0 || (card.plan === 'full' && index > 0) };
+    return { due, amount, remaining, interest: total([cost]), estimate: i > 0 || (card.plan === 'full' && index > 0) };
   });
   post(to);
   return { payments, charges, interest, balance };
 }
 
+export function cardSeries(data: MirvaData, card: CreditCard, from: string, to: string) {
+  const projection = projectCard(data, card, from, to);
+  const events: { date: string; key: string; amount: number; label: string; type: 'card' }[] = [];
+  function post(date: string, key: string, label: string, amount: number) {
+    if (amount) events.push({ date, key, label, amount, type: 'card' });
+  }
+  post(from, 'past', 'Overdue payments', -Math.min(card.fullBalance, outstandingCards(data, card.id, from)));
+  for (const charge of projection.charges) post(charge.date, charge.id + charge.due, charge.name, charge.amount);
+  for (const payment of projection.payments) {
+    post(payment.due, 'pay' + payment.due, 'Planned payment', -payment.remaining);
+    post(payment.due, 'apr' + payment.due, 'Estimated interest', payment.interest);
+  }
+  events.sort((a, b) => a.date.localeCompare(b.date));
+  const daily: Forecast['daily'] = [];
+  let balance = card.fullBalance,
+    i = 0;
+  for (let date = from; date <= to; date = addDays(date, 1)) {
+    while (i < events.length && events[i].date === date) balance = total([balance, events[i++].amount]);
+    daily.push({ date, balance, low: balance });
+  }
+  return { events, daily, start: card.fullBalance, floor: 0, lowest: { amount: 0, date: from }, projection };
+}
 export function cardBudget(data: MirvaData, f: Forecast) {
   const end = f.daily[f.daily.length - 1].date;
   const cutoff = f.nextPayday?.date ?? addDays(end, 1);

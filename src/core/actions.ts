@@ -1,6 +1,6 @@
 // Pure changes to the data. The app's store calls these; tests can too.
 import { withActual, categoryOf } from './budget';
-import { chargesFor, linkedCard, outstandingCards } from './cards';
+import { pendingCharges, linkedCard, outstandingCards } from './cards';
 import { paymentKey, scheduledEvents, type RawEvent } from './forecast';
 import { total } from './money';
 import { toISO, addDays, type ISODate } from './dates';
@@ -170,7 +170,7 @@ export function rollForward(data: MirvaData, todayISO: ISODate): MirvaData {
     }
     d.obligations = [...frozen.values()];
     for (const card of d.cards) {
-      const charges = chargesFor(d, card, start, addDays(todayISO, -1));
+      const charges = pendingCharges(d, card, start, addDays(todayISO, -1));
       card.fullBalance = total([card.fullBalance, ...charges.map((x) => x.amount)]);
       // Leave unpaid past dues in obligations. Don't reserve them again next month.
       if (occurrences({ kind: 'monthly', day: card.dueDay }, start, addDays(todayISO, -1)).length) {
