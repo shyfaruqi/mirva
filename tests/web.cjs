@@ -14,7 +14,7 @@ const { pathToFileURL } = require('node:url');
     errors.push(e.message);
   });
   p.setDefaultTimeout(6000);
-  const text = (s) => p.getByText(s, { exact: true }).last();
+  const text = (s) => p.getByText(s, { exact: true }).and(p.locator(':not([inert] *)')).last();
   const shot = async (name) => {
     if (process.env.CAPTURE) await p.screenshot({ path: '.expo/' + name + '.png' });
   };
@@ -189,7 +189,7 @@ const { pathToFileURL } = require('node:url');
     await shot('previous-month');
     await p.getByLabel('Next month').click();
     await p.getByRole('radio',{name:'Forecast'}).click();
-    await p.getByRole('slider').last().click();
+    await p.getByRole('slider').and(p.locator(':not([inert] *)')).click();
     await p.getByText(/Choose a date/).waitFor();
     await p.getByRole('tab', { name: 'Today' }).click();
     await p.getByRole('tab',{name:'Settings'}).click();
