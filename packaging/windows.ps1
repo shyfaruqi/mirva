@@ -3,7 +3,7 @@ param(
     [string]$Identity = $env:STORE_IDENTITY,
     [string]$Publisher = $env:STORE_PUBLISHER,
     [string]$DisplayName = $env:STORE_DISPLAY_NAME,
-    [string]$Version = '0.2.2.0',
+    [string]$Version = '0.2.3.0',
     [switch]$TestIdentity,
     [switch]$ManifestOnly
 )
