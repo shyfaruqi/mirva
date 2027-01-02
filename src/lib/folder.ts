@@ -1,7 +1,11 @@
 import { Directory, File } from 'expo-file-system';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { filePattern, type DirectoryAccess } from '../core/household';
-export type Selected = DirectoryAccess & { keep: () => Promise<void>; canWrite: (probe: string) => Promise<boolean> };
+export type Selected = DirectoryAccess & {
+  location?: string;
+  keep: () => Promise<void>;
+  canWrite: (probe: string) => Promise<boolean>;
+};
 export const available = true;
 export const nativeSharing = false;
 export async function shareFolder(_root: string) {
@@ -12,6 +16,7 @@ function wrap(dir: Directory, viewer: boolean): Selected {
   const files = new Map<string, File>();
   return {
     name: dir.name,
+    location: decodeURIComponent(dir.uri),
     async canWrite(probe) {
       // Directory pickers do not expose the drive's effective permissions.
       let test: File;
@@ -44,7 +49,7 @@ function wrap(dir: Directory, viewer: boolean): Selected {
     },
   };
 }
-export async function pickHouse() {
+export async function pickHouse(_initial?: string) {
   return wrap(await Directory.pickDirectoryAsync(), false);
 }
 export async function folderLocation() {

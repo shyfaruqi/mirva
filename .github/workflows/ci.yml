@@ -22,6 +22,7 @@ jobs:
       - run: npx expo export -p web
       - run: npx playwright install --with-deps chromium
       - run: node tests/web.cjs
+      - run: node tests/household.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: mirva-web

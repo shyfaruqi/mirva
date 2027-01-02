@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Landscape } from '../ui/Landscape';
-import { nativeSharing } from '../lib/folder';
 
 import { View, Platform, Share } from 'react-native';
 import { folderInvitation } from '../core/folderInvite';
@@ -53,7 +52,7 @@ export default function SharePlan() {
         <View style={{ flex: 1, gap: 12 }}>
           <Household key={portfolio.active + ':' + (household.link?.root ?? 'new')} />
           <DriveHouse key={household.link?.root ?? 'new'} />
-          {!nativeSharing && household.link && !household.link.cloud && !demo && (
+          {household.link && !household.link.cloud && !demo && (
             <InviteFolder key={household.link.root} folder={household.link.folder} />
           )}
         </View>
@@ -63,7 +62,11 @@ export default function SharePlan() {
             {portfolio.accounts.map((a, i) => (
               <Row
                 key={i}
-                label={(a.accountName ?? 'Checking') + (portfolio.active === i ? ' ✓' : '')}
+                label={
+                  (a.owner ? a.owner + ' · ' : '') +
+                  (a.accountName ?? 'Checking') +
+                  (portfolio.active === i ? ' ✓' : '')
+                }
                 sub={household.link?.account === i ? 'Shared' : 'On this device'}
                 onPress={() => {
                   change((p) => ({ ...p, active: i }));
@@ -73,12 +76,16 @@ export default function SharePlan() {
             ))}
             <Btn title="Manage accounts" kind="secondary" onPress={() => router.push('/accounts')} />
           </Card>
-          <Btn title={copies ? 'Hide copies' : 'Import or export a copy'} kind="secondary" onPress={() => setCopies(!copies)} />
+          <Btn
+            title={copies ? 'Hide copies' : 'Import or export a copy'}
+            kind="secondary"
+            onPress={() => setCopies(!copies)}
+          />
           {copies && (
             <Card>
               <T muted>
-                Includes the active account’s balances, commitments and full history in plain text. Share only with people you
-                trust. Import a backup or an earlier household revision as a separate copy.
+                Includes the active account’s balances, commitments and full history in plain text. Share only with
+                people you trust. Import a backup or an earlier household revision as a separate copy.
               </T>
               <Btn
                 title="Export this plan"

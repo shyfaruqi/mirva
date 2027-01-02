@@ -7,10 +7,18 @@ import { View } from 'react-native';
 import { history } from '../core/household';
 import { available, folderLocation, nativeSharing, shareFolder, pickHouse, type Selected } from '../lib/folder';
 import { useStore } from '../state/store';
-import { Btn, Card, H2, T } from './kit';
+import { Btn, Card, H2, T, Field } from './kit';
 import { usePalette, money } from './theme';
 
-type Preview = { folder: Selected; root?: string; label: string };
+type Preview = {
+  heads: string[];
+  plan?: ReturnType<typeof useStore>['data'];
+  viewer: boolean;
+  expected: ReturnType<typeof useStore>['data'];
+  folder: Selected;
+  root?: string;
+  label: string;
+};
 export function Household() {
   const C = usePalette();
   const { household: h, data, portfolio, saving, demo } = useStore();
@@ -21,6 +29,7 @@ export function Household() {
   const [working, setWorking] = useState(false);
   const [provider, setProvider] = useState<Provider>('OneDrive');
   const [location, setLocation] = useState<string>();
+  const [path, setPath] = useState('');
   const [replace, setReplace] = useState(false);
   useEffect(() => {
     let current = true;
@@ -35,7 +44,9 @@ export function Household() {
         .then((value) => {
           if (current) setLocation(value ?? undefined);
         })
-        .catch(() => {});
+        .catch(() => {
+          if (current) setLocation(undefined);
+        });
     }
     return () => {
       current = false;
@@ -58,26 +69,44 @@ export function Household() {
       setWorking(false);
     }
   }
-  async function choose() {
-    const folder = await pickHouse();
+  async function choose(initial?: string) {
+    const folder = await pickHouse(initial);
     const tree = await history(folder);
     if (link) return h.connectHouse(folder, link.provider, 'reconnect', data, tree.root);
+    const base = { folder, expected: data, heads: tree.heads };
     if (!tree.root) {
       if ((await folder.list()).length)
         throw Error('No Mirva budget found. Choose the family folder or an empty folder for a new budget.');
-      setPreview({ folder, label: data.accountName ?? 'Checking' });
+      if (initial)
+        throw Error('No Mirva budget here yet. Wait for the shared files to appear or choose another folder.');
+      if (needsSetup(data))
+        throw Error('This folder is empty. Set up a budget first or choose a folder with a Mirva budget.');
+      if (!(await h.checkAccess(folder)))
+        throw Error('This folder is read only. Choose an empty folder you can write to.');
+      setPreview({ ...base, viewer: false, label: data.accountName ?? 'Checking' });
     } else {
       const plan = await tree.latest();
       setPreview({
-        folder,
+        ...base,
+        viewer: !(await h.checkAccess(folder)),
         root: tree.root,
-        label: (plan.accountName ?? 'Checking') + ' · ' + plan.bills.length + ' bills',
+        plan,
+        label: [
+          plan.owner,
+          plan.accountName ?? 'Checking',
+          plan.bills.length + ' bills',
+          plan.incomes.length + ' income sources',
+          plan.cards.length + ' cards',
+        ]
+          .filter(Boolean)
+          .join(' · '),
       });
     }
   }
   async function connect(mode: 'create' | 'join') {
     if (!preview) return;
-    await h.connectHouse(preview.folder, provider, mode, data, preview.root, undefined, replace);
+    await h.connectHouse(preview.folder, provider, mode, preview.expected, preview.root, undefined, replace, preview);
+    setPath('');
     setReplace(false);
     setPreview(undefined);
   }
@@ -87,11 +116,30 @@ export function Household() {
       <View style={{ gap: 12 }}>
         {link ? (
           <>
-            <T weight="semibold">{location || link.folder}</T>
+            {portfolio.active !== link.account && (
+              <T color={C.gold}>
+                The active budget is local. This connection belongs to{' '}
+                {portfolio.accounts[link.account]?.owner ||
+                  portfolio.accounts[link.account]?.accountName ||
+                  'another budget'}
+                .
+              </T>
+            )}
+            <T muted size={12}>
+              {link.cloud ? 'Folder URL' : nativeSharing ? 'Local folder path' : 'Folder'}
+            </T>
+            <T selectable weight="semibold">
+              {location || link.folder}
+            </T>
+            {nativeSharing && !link.cloud && !location && <T muted>Reconnect to verify the local path.</T>}
             <T size={13} muted>
               {portfolio.accounts[link.account]?.accountName ?? 'Checking'} ·{' '}
-              {running ? 'Checking folder…' : status || 'Waiting for drive'}
-              {checkedAt && status === 'Folder checked' ? ' at ' + checkedAt : ''}
+              {running
+                ? 'Checking folder…'
+                : status === 'Folder checked'
+                  ? 'Connected · Last checked'
+                  : status || 'Waiting for drive'}
+              {!running && checkedAt && status === 'Folder checked' ? ' at ' + checkedAt : ''}
             </T>
             {nativeSharing &&
               !['Dropbox', 'iCloud Drive', 'Local folder'].includes(link.provider) &&
@@ -126,13 +174,19 @@ export function Household() {
               </>
             )}
             {!conflicts.length && (
-              <Btn kind="secondary" title="Check now" disabled={disabled} onPress={() => void h.sync()} />
+              <Btn kind="secondary" title="Sync now" disabled={disabled} onPress={() => void h.sync()} />
             )}
             <T muted size={13}>
-              Mirva checks for changes after edits and every 15 seconds while open.
+              Mirva checks the folder after edits and every 15 seconds while open. Your drive app handles delivery to
+              other devices.
             </T>
             {!link.cloud && (
-              <Btn title="Reconnect folder" kind="secondary" disabled={disabled} onPress={() => void run(choose)} />
+              <Btn
+                title="Reconnect folder"
+                kind="secondary"
+                disabled={disabled}
+                onPress={() => void run(() => choose())}
+              />
             )}
             {leaving ? (
               <>
@@ -171,9 +225,32 @@ export function Household() {
               }))}
             />
             <T muted size={13}>
-              Select an existing Mirva folder to join, or an empty folder to start sharing.
+              Join an existing Mirva folder or choose an empty folder to share this budget. Your local budget stays
+              separate by default.
             </T>
-            <Btn title="Choose folder" disabled={disabled} onPress={() => void run(choose)} />
+            {nativeSharing && (
+              <>
+                <Field
+                  label="Existing folder path"
+                  value={path}
+                  onChangeText={setPath}
+                  placeholder={'C:\\Users\\…\\OneDrive\\Household'}
+                />
+                {!!path.trim() && (
+                  <>
+                    <T muted size={12}>
+                      Confirm the folder in Windows. Mirva checks the budget and tests access with a temporary file.
+                    </T>
+                    <Btn
+                      title="Verify folder"
+                      disabled={disabled}
+                      onPress={() => void run(() => choose(path.trim().replace(/^"|"$/g, '')))}
+                    />
+                  </>
+                )}
+              </>
+            )}
+            <Btn title="Choose folder" disabled={disabled} onPress={() => void run(() => choose())} />
             <T muted size={12}>
               {nativeSharing && (provider === 'OneDrive' || provider === 'Google Drive')
                 ? 'Use Share folder after setup to invite family through the installed drive app.'
@@ -182,9 +259,11 @@ export function Household() {
           </>
         ) : (
           <>
-            <T weight="semibold">
-              {preview.folder.name} · {preview.label}
+            <T weight="semibold" color={C.green}>
+              Folder verified · {preview.viewer ? 'Read only' : 'Read and write'}
             </T>
+            <T selectable>{preview.folder.location || preview.folder.name}</T>
+            <T>{preview.label}</T>
             {preview.root ? (
               <>
                 {!needsSetup(data) && (
@@ -198,7 +277,14 @@ export function Household() {
                     ]}
                   />
                 )}
-                {replace && <T muted>Restore your local copy in Settings → Backups.</T>}
+                {!needsSetup(data) && (
+                  <T muted>
+                    {replace
+                      ? 'Mirva will save a local backup in Settings → Backups, then replace the current budget on this device.'
+                      : 'Your current budget stays on this device. Switch budgets to view it again.'}{' '}
+                    No local entries will be uploaded or merged.
+                  </T>
+                )}
                 <Btn title="Join household" disabled={disabled} onPress={() => void run(() => connect('join'))} />
               </>
             ) : (

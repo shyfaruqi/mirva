@@ -39,11 +39,14 @@ const fs = require('node:fs'),
           Object.defineProperty(navigator, 'userAgent', {value:'Windows WebView'});
           window.__TAURI_INTERNALS__ = {async invoke(cmd,args) {
             if (cmd === 'drive_configured') return false;
-            if (cmd === 'select_folder') return {grant:'local-only',name:'Family'};
+            if (cmd === 'select_folder') {
+              window.initial=args.initial;
+              return {grant:'local-only',name:'Family'};
+            }
             if (args.grant !== 'local-only') throw Error('Wrong grant');
             if (cmd === 'share_folder') { window.sharedRoot = args.root; return; }
             if (cmd !== 'folder_io') throw Error('Unexpected command');
-            if (args.action === 'probe') return true;
+            if (args.action === 'probe') return !window.readOnly;
             if (args.action === 'location') return 'C:/OneDrive/Family';
             if (args.action === 'list') return Object.keys(localStorage).filter(k=>k.startsWith('MirvaSync-'));
             if (args.action === 'write') return localStorage.setItem(args.name,args.body);
@@ -66,18 +69,20 @@ const fs = require('node:fs'),
       await click(p, 'Share');
       await click(p, 'Choose folder');
       await click(p, 'Join household');
-      await btn(p, 'Check now').waitFor();
+      await btn(p, 'Sync now').waitFor();
       await p.goto(url);
     }
     const owner = await setup('owner');
+    await click(owner,'Continue');
     await owner.getByLabel('Account name',{exact:true}).fill('Checking');
     await owner.getByLabel('Checking balance',{exact:true}).fill('3456');
-    for(let i=0;i<3;i++) await click(owner,'Continue');
+    for(let i=0;i<4;i++) await click(owner,'Continue');
     await click(owner,'Save and open Today');
+    await owner.getByText(/Local only/).first().waitFor();
     await click(owner, 'Share');
     await click(owner, 'Choose folder');
     await click(owner, 'Start sharing this account');
-    await btn(owner, 'Check now').waitFor();
+    await btn(owner, 'Sync now').waitFor();
     console.log('created household');
     await owner.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
       value: { writeText: async text => { window.invite = text; } }
@@ -91,11 +96,12 @@ const fs = require('node:fs'),
     expect(invitation).toContain('Join household');
     expect(invitation).not.toMatch(/3,?456|Balance|Checking/i);
     await owner.goto(url);
+    await owner.getByText(/● Connected/).first().waitFor();
     const editor = await setup('second');
     await join(editor);
-    await expect(editor.getByText(/Balance .3,456/).first()).toBeVisible();
+    await expect(editor.getByText(/3,456/).first()).toBeVisible();
     console.log('joined independent account');
-    await click(editor, 'Update balance');
+    await click(editor, 'Update Checking balance');
     await set(editor, '3678');
     await expect
       .poll(
@@ -110,23 +116,28 @@ const fs = require('node:fs'),
       )
       .toBe(2);
     await owner.reload();
-    await expect(owner.getByText(/Balance .3,678/).first()).toBeVisible({ timeout: 7000 });
+    await expect(owner.getByText(/3,678/).first()).toBeVisible({ timeout: 7000 });
     console.log('automatic save, restart and pull passed');
     const viewer = await setup('viewer');
     await join(viewer);
-    await expect(viewer.getByText(/Balance .3,678/).first()).toBeVisible();
-    await expect(btn(viewer, 'Update balance')).toHaveCount(0);
+    await expect(viewer.getByText(/3,678/).first()).toBeVisible();
+    await expect(btn(viewer, 'Update Checking balance')).toBeDisabled();
+    await viewer.getByText(/● Read only/).first().waitFor();
     await click(viewer, 'Share');
     await click(viewer, 'Disconnect');
     await click(viewer, 'Stop syncing');
     await btn(viewer, 'Choose folder').waitFor();
     console.log('viewer joined and disconnected');
     const desktop = await setup('native');
+    await click(desktop,'Continue');
     await desktop.getByLabel('Account name',{exact:true}).fill('Checking');
     await desktop.getByLabel('Checking balance',{exact:true}).fill('1000');
-    for(let i=0;i<3;i++) await click(desktop,'Continue');
+    for(let i=0;i<4;i++) await click(desktop,'Continue');
     await click(desktop,'Save and open Today');
     await click(desktop,'Share');
+    await desktop.getByLabel('Existing folder path').fill('C:/OneDrive/Family');
+    await click(desktop,'Verify folder');
+    await desktop.getByText(/No Mirva budget here/).waitFor();
     await click(desktop,'Choose folder');
     await click(desktop,'Start sharing this account');
     await btn(desktop,'Share folder').waitFor();
@@ -136,7 +147,42 @@ const fs = require('node:fs'),
     await expect.poll(()=>desktop.evaluate(()=>!!window.sharedRoot &&
       !!localStorage.getItem('MirvaSync-'+window.sharedRoot+'.json'))).toBe(true);
     await expect(btn(desktop,'OneDrive')).toHaveCount(0);
-    console.log('native folder grant, restart and share passed');
+    await click(desktop,'Disconnect');
+    await click(desktop,'Stop syncing');
+    await desktop.getByLabel('Existing folder path').fill('C:/OneDrive/Family');
+    await click(desktop,'Verify folder');
+    await desktop.getByText(/Folder verified/).waitFor();
+    await desktop.getByText(/No local entries will be uploaded/).waitFor();
+    expect(await desktop.evaluate(()=>window.initial)).toBe('C:/OneDrive/Family');
+    await desktop.evaluate(()=>{
+      const k=Object.keys(localStorage).find(n=>n.startsWith('MirvaSync-'));
+      const revision=JSON.parse(localStorage.getItem(k));
+      revision.plan.balance.amount=1350;
+      localStorage.setItem(k,JSON.stringify(revision));
+    });
+    await click(desktop,'Join household');
+    await desktop.getByText(/folder budget changed/).waitFor();
+    await click(desktop,'Cancel');
+    await click(desktop,'Verify folder');
+    await desktop.getByText(/Folder verified/).waitFor();
+    await desktop.evaluate(()=>{window.readOnly=true});
+    await click(desktop,'Join household');
+    await desktop.getByText(/budget or your access changed/).waitFor();
+    await click(desktop,'Cancel');
+    await desktop.evaluate(()=>{window.readOnly=false});
+    await click(desktop,'Verify folder');
+    await click(desktop,'Join household');
+    await btn(desktop,'Sync now').waitFor();
+    const portfolio=await desktop.evaluate(()=>new Promise(resolve=>{
+      const db=indexedDB.open('keepwise');
+      db.onsuccess=()=>{const row=db.result.transaction('plans').objectStore('plans').get(1);
+        row.onsuccess=()=>resolve(JSON.parse(row.result.body))};
+    }));
+    expect(portfolio.accounts).toHaveLength(2);
+    expect(portfolio.active).toBe(1);
+    expect(portfolio.accounts[1].balance.amount).toBe(1350);
+    expect(portfolio.accounts[0].balance.amount).toBe(1000);
+    console.log('native folder grant, restart, share and local preservation passed');
   } finally {
     await browser.close();
   }

@@ -8,7 +8,9 @@ type Directory = FileSystemDirectoryHandle & {
 const browser = window as Window & { showDirectoryPicker?: (options: { mode: Access }) => Promise<Directory> };
 type Grant = { name: string; grant: string };
 const shell = (
-  window as Window & { __TAURI_INTERNALS__?: { invoke: <T>(cmd: string, params: Record<string, unknown>) => Promise<T> } }
+  window as Window & {
+    __TAURI_INTERNALS__?: { invoke: <T>(cmd: string, params: Record<string, unknown>) => Promise<T> };
+  }
 ).__TAURI_INTERNALS__;
 export const nativeSharing = !!shell && navigator.userAgent.includes('Windows');
 export const available = nativeSharing || !!browser.showDirectoryPicker;
@@ -31,7 +33,8 @@ export async function shareFolder(root: string) {
   await invoke('share_folder', { grant: saved.grant, root });
 }
 function nativeFolder(saved: Grant, viewer: boolean): Selected {
-  const io = <T>(action: string, name = '', body = '') => invoke<T>('folder_io', { action, grant: saved.grant, name, body });
+  const io = <T>(action: string, name = '', body = '') =>
+    invoke<T>('folder_io', { action, grant: saved.grant, name, body });
   return {
     name: saved.name,
     keep: async () => {
@@ -46,7 +49,11 @@ function nativeFolder(saved: Grant, viewer: boolean): Selected {
     },
   };
 }
-export type Selected = DirectoryAccess & { keep: () => Promise<void>; canWrite: (probe: string) => Promise<boolean> };
+export type Selected = DirectoryAccess & {
+  location?: string;
+  keep: () => Promise<void>;
+  canWrite: (probe: string) => Promise<boolean>;
+};
 function handle(action: 'get' | 'put' | 'delete', dir?: Directory | Grant) {
   return new Promise<Directory | Grant | undefined>((resolve, reject) => {
     const open = indexedDB.open('mirva-household', 1);
@@ -85,7 +92,10 @@ function wrap(dir: Directory, viewer: boolean): Selected {
       try {
         await dir.getFileHandle(probe, { create: true });
       } catch (e) {
-        if (e instanceof DOMException && ['NotAllowedError', 'NoModificationAllowedError', 'SecurityError'].includes(e.name))
+        if (
+          e instanceof DOMException &&
+          ['NotAllowedError', 'NoModificationAllowedError', 'SecurityError'].includes(e.name)
+        )
           return false;
         throw e;
       }
@@ -121,11 +131,14 @@ function wrap(dir: Directory, viewer: boolean): Selected {
     },
   };
 }
-export async function pickHouse() {
+export async function pickHouse(initial?: string): Promise<Selected> {
   if (nativeSharing) {
-    const saved = await invoke<Grant | null>('select_folder', {});
+    const saved = await invoke<Grant | null>('select_folder', { initial });
     if (!saved) throw new DOMException('Cancelled', 'AbortError');
-    return nativeFolder(saved, false);
+    return {
+      ...nativeFolder(saved, false),
+      location: await invoke<string>('folder_io', { action: 'location', grant: saved.grant, name: '', body: '' }),
+    };
   }
   if (!browser.showDirectoryPicker) throw Error('This device needs a browser with folder access.');
   return wrap(await browser.showDirectoryPicker({ mode: 'read' }), false);
